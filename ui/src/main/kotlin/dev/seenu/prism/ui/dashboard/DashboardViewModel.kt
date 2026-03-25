@@ -19,17 +19,21 @@ import kotlinx.coroutines.launch
  */
 class DashboardViewModel : ViewModel() {
 
+    private val logger = Prism.logger
     private val _uiState = MutableStateFlow(DashboardUiState())
     /** Observable UI state for the dashboard screen. */
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
 
     init {
+        logger.debug(TAG, "Initializing DashboardViewModel")
         observeChartConfigs()
     }
 
     private fun observeChartConfigs() {
         viewModelScope.launch {
+            logger.debug(TAG, "Starting chart config observation")
             Prism.configStore.getChartConfigs().collect { configs ->
+                logger.info(TAG, "Received ${configs.size} chart configurations")
                 _uiState.value = _uiState.value.copy(
                     chartConfigs = configs,
                     isLoading = false
@@ -40,13 +44,20 @@ class DashboardViewModel : ViewModel() {
     }
 
     private suspend fun loadChartData(configs: List<ChartConfig>) {
+        logger.debug(TAG, "Loading chart data for ${configs.size} configs")
         val dataMap = mutableMapOf<String, ChartData>()
         configs.forEach { config ->
             when (val result = Prism.dataSource.executeQuery(config)) {
-                is PrismResult.Success -> dataMap[config.id] = result.data
-                is PrismResult.Error -> { /* Log error, skip this chart */ }
+                is PrismResult.Success -> {
+                    dataMap[config.id] = result.data
+                    logger.verbose(TAG, "Loaded data for chart '${config.title}' (${result.data.dataPoints.size} points)")
+                }
+                is PrismResult.Error -> {
+                    logger.error(TAG, "Failed to load data for chart '${config.title}': ${result.exception.message}")
+                }
             }
         }
+        logger.info(TAG, "Chart data loaded: ${dataMap.size}/${configs.size} charts successful")
         _uiState.value = _uiState.value.copy(chartDataMap = dataMap)
     }
 
@@ -56,9 +67,17 @@ class DashboardViewModel : ViewModel() {
      * @param chartId The ID of the chart to delete.
      */
     fun deleteChart(chartId: String) {
+        logger.info(TAG, "Deleting chart id=$chartId")
         viewModelScope.launch {
-            Prism.configStore.deleteChartConfig(chartId)
+            when (val result = Prism.configStore.deleteChartConfig(chartId)) {
+                is PrismResult.Success -> logger.info(TAG, "Chart deleted successfully id=$chartId")
+                is PrismResult.Error -> logger.error(TAG, "Failed to delete chart id=$chartId: ${result.exception.message}")
+            }
         }
+    }
+
+    private companion object {
+        const val TAG = "DashboardViewModel"
     }
 }
 

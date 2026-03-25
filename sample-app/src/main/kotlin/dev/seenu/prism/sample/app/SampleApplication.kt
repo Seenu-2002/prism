@@ -2,6 +2,8 @@ package dev.seenu.prism.sample.app
 
 import android.app.Application
 import dev.seenu.prism.core.Prism
+import dev.seenu.prism.core.logging.PrintPrismLogger
+import dev.seenu.prism.core.logging.PrismLogLevel
 import dev.seenu.prism.db.room.init
 import dev.seenu.prism.sample.app.data.SampleDatabase
 
@@ -21,7 +23,7 @@ class SampleApplication : Application() {
         database = SampleDatabase.getInstance(this)
 
         // Option A — Automatic discovery of all @PrismEntity annotated entities
-        Prism.init(context = this, database = database)
+        Prism.init(context = this, database = database, logger = PrintPrismLogger(minLevel = PrismLogLevel.VERBOSE))
 
         // Option B — Explicit registration (commented out, showing the alternative):
         // Prism.init(

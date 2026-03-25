@@ -56,15 +56,24 @@ fun PrismChartDetailScreen(
     var isLoading by remember { mutableStateOf(true) }
 
     LaunchedEffect(config) {
+        val logger = Prism.logger
+        logger.debug(TAG, "Loading chart detail for '${config.title}' (type=${config.chartType})")
         when (val result = Prism.dataSource.executeQuery(config)) {
             is PrismResult.Success -> {
+                logger.info(TAG, "Chart detail loaded: ${result.data.dataPoints.size} data points for '${config.title}'")
                 chartData = result.data
                 isLoading = false
             }
             is PrismResult.Error -> {
+                logger.error(TAG, "Failed to load chart detail for '${config.title}': ${result.exception.message}")
                 isLoading = false
             }
         }
+    }
+
+    val onPointClick: (DataPoint) -> Unit = { point ->
+        Prism.logger.debug(TAG, "Data point selected: label='${point.label}' value=${point.value}")
+        selectedPoint = point
     }
 
     Scaffold(
@@ -94,10 +103,6 @@ fun PrismChartDetailScreen(
                             .fillMaxWidth()
                             .weight(1f)
                     ) {
-                        val onPointClick: (DataPoint) -> Unit = { point ->
-                            selectedPoint = point
-                        }
-
                         when (config.chartType) {
                             ChartType.LINE -> PrismLineChart(
                                 data = data,
@@ -147,3 +152,5 @@ fun PrismChartDetailScreen(
         }
     }
 }
+
+private const val TAG = "ChartDetailScreen"

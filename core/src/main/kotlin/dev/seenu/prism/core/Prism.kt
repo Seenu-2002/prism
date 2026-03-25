@@ -3,6 +3,8 @@ package dev.seenu.prism.core
 import dev.seenu.prism.core.contracts.AnalyticsDataSource
 import dev.seenu.prism.core.contracts.ChartConfigStore
 import dev.seenu.prism.core.contracts.SchemaProvider
+import dev.seenu.prism.core.logging.NoOpPrismLogger
+import dev.seenu.prism.core.logging.PrismLogger
 
 /**
  * Main entry point for the Prism analytics library.
@@ -32,6 +34,7 @@ object Prism {
     private var _dataSource: AnalyticsDataSource? = null
     private var _configStore: ChartConfigStore? = null
     private var _schemaProvider: SchemaProvider? = null
+    private var _logger: PrismLogger = NoOpPrismLogger
     private var _initialized: Boolean = false
 
     /**
@@ -65,6 +68,15 @@ object Prism {
         )
 
     /**
+     * The active [PrismLogger] for diagnostic output.
+     *
+     * Returns [NoOpPrismLogger] if no logger was provided during initialization.
+     * This property is always safe to access regardless of initialization state.
+     */
+    val logger: PrismLogger
+        get() = _logger
+
+    /**
      * Whether Prism has been initialized.
      */
     val isInitialized: Boolean
@@ -80,13 +92,15 @@ object Prism {
      * @param dataSource The [AnalyticsDataSource] implementation for data access.
      * @param configStore The [ChartConfigStore] implementation for config persistence.
      * @param schemaProvider The [SchemaProvider] implementation for schema discovery.
+     * @param logger Optional [PrismLogger] for diagnostic output. Defaults to [NoOpPrismLogger].
      * @throws IllegalStateException if Prism is already initialized. Call [reset] first
      *   if re-initialization is needed (typically only in tests).
      */
     fun initialize(
         dataSource: AnalyticsDataSource,
         configStore: ChartConfigStore,
-        schemaProvider: SchemaProvider
+        schemaProvider: SchemaProvider,
+        logger: PrismLogger = NoOpPrismLogger
     ) {
         check(!_initialized) {
             "Prism is already initialized. Call Prism.reset() before re-initializing."
@@ -94,7 +108,9 @@ object Prism {
         _dataSource = dataSource
         _configStore = configStore
         _schemaProvider = schemaProvider
+        _logger = logger
         _initialized = true
+        _logger.info(TAG, "Prism initialized successfully")
     }
 
     /**
@@ -103,9 +119,13 @@ object Prism {
      * This is intended for testing only. Do not call in production code.
      */
     fun reset() {
+        _logger.debug(TAG, "Resetting Prism to uninitialized state")
         _dataSource = null
         _configStore = null
         _schemaProvider = null
+        _logger = NoOpPrismLogger
         _initialized = false
     }
+
+    private const val TAG = "Prism"
 }

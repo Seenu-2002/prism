@@ -3,6 +3,8 @@ package dev.seenu.prism.db.room
 import android.database.Cursor
 import androidx.sqlite.db.SupportSQLiteDatabase
 import dev.seenu.prism.core.contracts.AnalyticsDataSource
+import dev.seenu.prism.core.logging.NoOpPrismLogger
+import dev.seenu.prism.core.logging.PrismLogger
 import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
@@ -26,26 +28,33 @@ import kotlinx.coroutines.withContext
  *
  * @param database The host application's SQLite database (obtained from Room).
  * @param schemaProvider The schema provider for table metadata lookups.
+ * @param logger The [PrismLogger] for diagnostic output.
  */
 internal class RoomAnalyticsDataSource(
     private val database: SupportSQLiteDatabase,
-    private val schemaProvider: RoomSchemaProvider
+    private val schemaProvider: RoomSchemaProvider,
+    private val logger: PrismLogger = NoOpPrismLogger
 ) : AnalyticsDataSource {
 
     override suspend fun getTables(): PrismResult<List<TableSchema>> {
+        logger.debug(TAG, "Fetching available tables")
         return schemaProvider.discoverSchema()
     }
 
     override suspend fun executeQuery(config: ChartConfig): PrismResult<ChartData> {
         return withContext(Dispatchers.IO) {
             try {
+                logger.debug(TAG, "Executing query for chart '${config.title}' on table '${config.tableName}'")
                 val query = ChartQuery.fromConfig(config)
                 val sql = buildSql(query)
+                logger.debug(TAG, "SQLite query: $sql")
                 val cursor = database.query(sql)
                 val chartData = mapCursorToChartData(cursor, config)
                 cursor.close()
+                logger.info(TAG, "Query returned ${chartData.dataPoints.size} data points for chart '${config.title}'")
                 PrismResult.Success(chartData)
             } catch (e: Exception) {
+                logger.error(TAG, "Failed to execute chart query for '${config.title}': ${e.message}", e)
                 PrismResult.Error(
                     PrismException.QueryException("Failed to execute chart query: ${e.message}")
                 )
@@ -134,9 +143,15 @@ internal class RoomAnalyticsDataSource(
             dataPoints.add(DataPoint(label = label, value = value))
         }
 
+        logger.verbose(TAG, "Mapped ${dataPoints.size} rows to DataPoints for chart '${config.title}'")
+
         return ChartData(
             label = config.title,
             dataPoints = dataPoints
         )
+    }
+
+    private companion object {
+        const val TAG = "RoomAnalyticsDataSource"
     }
 }

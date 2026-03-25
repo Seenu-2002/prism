@@ -25,24 +25,29 @@ import java.util.UUID
  */
 class ChartCreatorViewModel : ViewModel() {
 
+    private val logger = Prism.logger
     private val _uiState = MutableStateFlow(ChartCreatorUiState())
     /** Observable UI state for the chart creator. */
     val uiState: StateFlow<ChartCreatorUiState> = _uiState.asStateFlow()
 
     init {
+        logger.debug(TAG, "Initializing ChartCreatorViewModel")
         loadTables()
     }
 
     private fun loadTables() {
         viewModelScope.launch {
+            logger.debug(TAG, "Loading available tables")
             when (val result = Prism.schemaProvider.discoverSchema()) {
                 is PrismResult.Success -> {
+                    logger.info(TAG, "Loaded ${result.data.size} tables: ${result.data.map { it.tableName }}")
                     _uiState.value = _uiState.value.copy(
                         availableTables = result.data,
                         isLoading = false
                     )
                 }
                 is PrismResult.Error -> {
+                    logger.error(TAG, "Failed to load tables: ${result.exception.message}")
                     _uiState.value = _uiState.value.copy(
                         error = result.exception.message,
                         isLoading = false
@@ -54,6 +59,7 @@ class ChartCreatorViewModel : ViewModel() {
 
     /** Selects a table for the chart. */
     fun selectTable(table: TableSchema) {
+        logger.debug(TAG, "Table selected: '${table.tableName}' with ${table.columns.size} columns")
         _uiState.value = _uiState.value.copy(
             selectedTable = table,
             selectedXColumn = null,
@@ -64,21 +70,25 @@ class ChartCreatorViewModel : ViewModel() {
 
     /** Selects the X-axis column. */
     fun selectXColumn(column: ColumnSchema) {
+        logger.debug(TAG, "X-axis column selected: '${column.columnName}' (${column.type})")
         _uiState.value = _uiState.value.copy(selectedXColumn = column)
     }
 
     /** Selects the Y-axis column. */
     fun selectYColumn(column: ColumnSchema) {
+        logger.debug(TAG, "Y-axis column selected: '${column.columnName}' (${column.type})")
         _uiState.value = _uiState.value.copy(selectedYColumn = column)
     }
 
     /** Sets the chart type. */
     fun setChartType(chartType: ChartType) {
+        logger.debug(TAG, "Chart type set to $chartType")
         _uiState.value = _uiState.value.copy(chartType = chartType)
     }
 
     /** Sets the aggregation function. */
     fun setAggregation(aggregation: Aggregation) {
+        logger.debug(TAG, "Aggregation set to $aggregation")
         _uiState.value = _uiState.value.copy(aggregation = aggregation)
     }
 
@@ -90,14 +100,20 @@ class ChartCreatorViewModel : ViewModel() {
     /** Generates a preview of the chart with current settings. */
     fun preview() {
         val state = _uiState.value
-        val config = buildConfig(state) ?: return
+        val config = buildConfig(state) ?: run {
+            logger.warn(TAG, "Preview aborted: incomplete configuration (table, X, or Y column not selected)")
+            return
+        }
 
         viewModelScope.launch {
+            logger.debug(TAG, "Generating preview for '${config.title}' on ${config.tableName}")
             when (val result = Prism.dataSource.executeQuery(config)) {
                 is PrismResult.Success -> {
+                    logger.info(TAG, "Preview generated: ${result.data.dataPoints.size} data points")
                     _uiState.value = _uiState.value.copy(previewData = result.data)
                 }
                 is PrismResult.Error -> {
+                    logger.error(TAG, "Preview failed: ${result.exception.message}")
                     _uiState.value = _uiState.value.copy(error = result.exception.message)
                 }
             }
@@ -107,12 +123,20 @@ class ChartCreatorViewModel : ViewModel() {
     /** Saves the current chart configuration. */
     fun save(onSaved: (ChartConfig) -> Unit) {
         val state = _uiState.value
-        val config = buildConfig(state) ?: return
+        val config = buildConfig(state) ?: run {
+            logger.warn(TAG, "Save aborted: incomplete configuration")
+            return
+        }
 
         viewModelScope.launch {
+            logger.debug(TAG, "Saving chart config id=${config.id} title='${config.title}'")
             when (Prism.configStore.saveChartConfig(config)) {
-                is PrismResult.Success -> onSaved(config)
+                is PrismResult.Success -> {
+                    logger.info(TAG, "Chart saved successfully id=${config.id}")
+                    onSaved(config)
+                }
                 is PrismResult.Error -> {
+                    logger.error(TAG, "Failed to save chart id=${config.id}")
                     _uiState.value = _uiState.value.copy(error = "Failed to save chart")
                 }
             }
@@ -134,6 +158,10 @@ class ChartCreatorViewModel : ViewModel() {
             aggregation = state.aggregation,
             sortOrder = SortOrder.NONE
         )
+    }
+
+    private companion object {
+        const val TAG = "ChartCreatorViewModel"
     }
 }
 
