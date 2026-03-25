@@ -1,0 +1,39 @@
+# Built artifacts
+*.iml
+.gradle/
+build/
+/captures
+
+# Local configuration
+local.properties
+
+# IDE
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+/.idea/material_theme_project_new.xml
+
+# Native
+.externalNativeBuild
+.cxx
+
+# OS
+.DS_Store
+Thumbs.db
+
+# KSP generated
+/core/processor/build/generated/
+
+# Room schema exports (tracked per module, not root)
+# Individual module schemas/ dirs are .gitignored separately
+
+# Signing
+*.jks
+*.keystore
+signing.properties
+
+# Dokka output
+/build/dokka/
