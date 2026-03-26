@@ -44,6 +44,260 @@ Provide low-level, fully stateless Compose Canvas chart rendering composables. N
 - `LegendRenderer` — shared legend drawing logic
 - `HitTester` — tap location detection for `onDataPointClick`
 
+## Implementing a New Chart Type — Full Feature Guide
+
+This section captures every design decision and pattern established for `PrismBarChart` and `PrismLineChart`. Follow this guide when creating any new chart type to get all features in one pass.
+
+---
+
+### 1. Composable signature
+
+Every chart composable must accept `selectedDataPoint` and `onDataPointClick` as separate parameters. The parent controls selection state; the chart is purely stateless.
+
+```kotlin
+@Composable
+fun PrismFooChart(
+    data: ChartData,
+    modifier: Modifier = Modifier,
+    theme: ChartTheme = DefaultPrismChartTheme(),
+    selectedDataPoint: DataPoint? = null,
+    onDataPointClick: ((DataPoint) -> Unit)? = null
+)
+```
+
+---
+
+### 2. Drawing order — content before axes
+
+Always draw data elements (bars, points, slices) **before** drawing axes. This ensures the X-axis baseline renders on top of element bottoms, giving a clean "sitting on the axis" appearance.
+
+```
+Background → Grid → [Data elements] → Axes → Labels → Selection highlight → Tooltip → Legend
+```
+
+---
+
+### 3. Entry animation
+
+Use `rememberChartAnimationProgress` at the composable level and pass `animationProgress: Float` to the renderer. Scale heights/radii by `animationProgress` so elements grow from the baseline on first composition. Never animate positions — only scale.
+
+---
+
+### 4. Selection highlight + tooltip
+
+After drawing all elements, draw the highlight ring for the selected element, then draw the tooltip on top.
+
+```kotlin
+// In the renderer's draw() function:
+
+// Highlight ring — after all elements
+selectedDataPoint?.let { selected ->
+    // draw highlight ring around the selected element
+}
+
+// Tooltip — topmost, drawn last so it's never occluded
+if (theme.showSelectionTooltip && selectedDataPoint != null) {
+    drawSelectionTooltip(
+        label = selected.label,
+        value = formatAxisValue(selected.value),
+        anchorX = /* center-x of selected element */,
+        anchorY = /* top of selected element */,
+        theme = theme,
+        textMeasurer = textMeasurer
+    )
+}
+```
+
+`drawSelectionTooltip` is in `common/TooltipRenderer.kt`. Theme controls: `showSelectionTooltip`, `tooltipBackgroundColor`, `tooltipTextColor`, `tooltipCornerRadius`.
+
+---
+
+### 5. Single-item centering
+
+When `n = 1`, the single element must be **centered** in the plot area, not left-aligned. "Space evenly" semantics: equal space before and after.
+
+- **Line chart**: `x = if (n == 1) bounds.left + bounds.width / 2f else bounds.left + i * stepX`
+- **Bar chart (proportional)**: The `SPACING_FRACTION` formula distributes equal space on both sides automatically (`barSpacing = bounds.width * 0.25 / (n+1)`).
+- **Any new chart**: explicitly check `n == 1` and place the element at `bounds.centerX`.
+
+---
+
+### 6. Scrollable layout with pinned Y-axis
+
+Add a `ChartTheme` property for minimum element size (e.g., `minBarWidth: Dp`, `minPointSpacing: Dp`). When `> 0.dp`, use this layout instead of a single Canvas:
+
+```
+Row [pinchZoomModifier]
+  ├── Canvas [width = yAxisWidthDp, fillMaxHeight]   ← drawYAxisPanel()
+  └── BoxWithConstraints [weight = 1f]
+        └── Box [horizontalScroll — only when contentWidthDp > availableWidth]
+              └── Canvas [width = max(contentWidthDp, availableWidth), fillMaxHeight]
+                    └── draw(..., skipYAxis = true)
+```
+
+**`yAxisWidthDp`** must mirror `computeCartesianChartBounds` exactly:
+```kotlin
+val yAxisWidthDp = with(density) {
+    val sample = textMeasurer.measure(formatAxisValue(maxValue), theme.axisLabelStyle)
+    (theme.chartPadding.toPx() + sample.size.width + theme.axisLabelGap.toPx()).toDp()
+}
+```
+
+**`drawYAxisPanel()`** must mirror the same `topInset`/`bottomInset` as `computeCartesianChartBounds` so Y-axis tick lines align with the scrollable canvas grid lines.
+
+---
+
+### 7. Spread-to-fill vs scroll
+
+`BoxWithConstraints` gives the available width. Compare with `contentWidthDp`:
+
+| Condition | Behaviour |
+|---|---|
+| `contentWidthDp <= availableWidth` | Canvas fills container; renderer uses proportional layout |
+| `contentWidthDp > availableWidth` | Canvas = `contentWidthDp`; `horizontalScroll` enabled |
+
+**How to trigger proportional layout when fitting:**
+
+- If the renderer derives element size from canvas bounds (e.g., `stepX = bounds.width / (n-1)`), it adapts automatically — no action needed.
+- If the renderer reads element size from `ChartTheme` (e.g., `theme.minBarWidth`), pass a theme override with `minBarWidth = 0.dp` when not scrolling:
+
+```kotlin
+val drawTheme: ChartTheme = if (scrollEnabled) scaledTheme else {
+    object : ChartTheme by theme { override val minBarWidth: Dp get() = 0.dp }
+}
+```
+
+---
+
+### 8. Pinch-to-zoom
+
+Use a **custom `pointerInput`** — not `Modifier.transformable`. The custom handler only consumes 2-finger events, letting single-finger scroll pass through to `horizontalScroll` unaffected.
+
+```kotlin
+val pinchZoomModifier = Modifier.pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        do {
+            val event = awaitPointerEvent()
+            if (event.changes.size >= 2) {
+                val zoom = event.calculateZoom()
+                if (zoom != 1f) {
+                    zoomFactor = (zoomFactor * zoom).coerceIn(1f, 8f)
+                    event.changes.forEach { it.consume() }
+                }
+            }
+        } while (event.changes.any { it.pressed })
+    }
+}
+```
+
+**Rules:**
+- Clamp: `coerceIn(1f, 8f)` — zoom-out floor is `1×` (theme baseline), never smaller.
+- Apply to the outer `Row` (encompasses Y-axis panel + scrollable canvas).
+- Only set up inside the `if (scrollable)` branch.
+- `zoomFactor` is `var ... by remember { mutableStateOf(1f) }` — local, resets on recomposition.
+
+**Injecting zoom into the renderer:**
+
+- *Canvas-size-driven* (line): `effectiveSpacingPx = minSpacingPx * zoomFactor` determines `contentWidthDp`. The renderer's `stepX = bounds.width / (n-1)` adapts automatically.
+- *Theme-driven* (bar): override the theme so the renderer sees the zoomed size:
+  ```kotlin
+  val scaledTheme: ChartTheme = object : ChartTheme by theme {
+      override val minBarWidth: Dp get() = with(density) { effectiveBarWidthPx.toDp() }
+  }
+  ```
+
+---
+
+### 9. `skipYAxis` pattern
+
+When `skipYAxis = true`, the renderer must:
+1. Compute bounds using a theme override that suppresses Y-axis label inset:
+   ```kotlin
+   val boundsTheme = if (skipYAxis) {
+       object : ChartTheme by theme { override val showYAxisLabels: Boolean get() = false }
+   } else theme
+   ```
+2. Draw only the X-axis baseline (not the full axes):
+   ```kotlin
+   if (skipYAxis) {
+       drawLine(color = theme.axisColor, start = Offset(bounds.left, bounds.bottom),
+                end = Offset(bounds.right, bounds.bottom), strokeWidth = theme.strokeWidth.toPx())
+   } else {
+       drawAxes(bounds, theme)
+   }
+   ```
+3. Skip `drawYAxisLabels` (they are drawn in the pinned panel canvas).
+
+---
+
+### 10. `ChartTheme` additions checklist
+
+When adding a new chart type, add theme properties for:
+
+| Property | Purpose | Default |
+|---|---|---|
+| `min<Type>Width / minPointSpacing` | Enables scroll mode | `0.dp` |
+| `smooth<Type>` | Optional smooth path/curve | `false` |
+
+All properties must be interface defaults (`get() = ...`) and added as constructor params in `DefaultPrismChartTheme`.
+
+---
+
+### 11. Smooth path / curves
+
+If the chart draws a path (line, area), separate path construction into a `buildPath(positions, smooth)` helper. Use Catmull-Rom → cubic Bezier for smooth mode:
+
+```kotlin
+for (i in 0 until positions.size - 1) {
+    val p0 = if (i == 0) positions[0] else positions[i - 1]
+    val p1 = positions[i]; val p2 = positions[i + 1]
+    val p3 = if (i + 2 < positions.size) positions[i + 2] else positions[i + 1]
+    path.cubicTo(
+        p1.x + (p2.x - p0.x) / 6f, p1.y + (p2.y - p0.y) / 6f,
+        p2.x - (p3.x - p1.x) / 6f, p2.y - (p3.y - p1.y) / 6f,
+        p2.x, p2.y
+    )
+}
+```
+
+For area fill: call `buildPath(positions, smooth)`, then append closing `lineTo` calls to form the polygon before `drawPath`.
+
+---
+
+### 12. Convenience variant (donut pattern)
+
+If a chart type has a popular configuration variant, add a thin wrapper composable with opinionated defaults:
+
+```kotlin
+// PrismDonutChart wraps PrismPieChart with donutFraction = 0.55f
+@Composable
+fun PrismDonutChart(
+    data: ChartData,
+    modifier: Modifier = Modifier,
+    theme: ChartTheme = DefaultPrismChartTheme(donutFraction = 0.55f),
+    selectedDataPoint: DataPoint? = null,
+    onDataPointClick: ((DataPoint) -> Unit)? = null
+) {
+    PrismPieChart(data, modifier, theme, selectedDataPoint, onDataPointClick)
+}
+```
+
+---
+
+## Scrollable Charts & Pinch-to-Zoom Reference
+
+Quick reference for the scrollable layout decision table:
+
+| Theme property | Value | Effect |
+|---|---|---|
+| `minBarWidth` | `0.dp` | Proportional bars, no scroll (default interface value) |
+| `minBarWidth` | `> 0.dp` | Fixed-width bars, scroll when overflow, spread when sparse |
+| `minPointSpacing` | `0.dp` | Proportional point spacing, no scroll (default interface value) |
+| `minPointSpacing` | `> 0.dp` | Fixed point spacing, scroll when overflow, spread when sparse |
+
+`DefaultPrismChartTheme` sets `minBarWidth = 12.dp` (scroll on by default for bars) and `minPointSpacing = 0.dp` (proportional for lines unless set).
+
 ## What MUST NOT be in This Module
 
 - Material3 components (Button, Card, TextField, etc.)

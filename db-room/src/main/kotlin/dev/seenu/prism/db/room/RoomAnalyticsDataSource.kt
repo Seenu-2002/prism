@@ -72,7 +72,8 @@ internal class RoomAnalyticsDataSource(
         if (query.aggregation != Aggregation.NONE && query.groupByColumns.isNotEmpty()) {
             val groupCols = query.groupByColumns.joinToString(", ") { "\"$it\"" }
             val aggFunc = query.aggregation.name
-            val measureCol = query.selectColumns.last { it !in query.groupByColumns }
+            val measureCol = query.selectColumns.lastOrNull { it !in query.groupByColumns }
+                ?: query.selectColumns.last()
             sb.append("$groupCols, $aggFunc(\"$measureCol\") AS value")
         } else {
             sb.append(query.selectColumns.joinToString(", ") { "\"$it\"" })

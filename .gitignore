@@ -3,6 +3,8 @@
 .gradle/
 build/
 /captures
+gradlew
+gradlew.bat
 
 # Local configuration
 local.properties

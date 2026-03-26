@@ -1,142 +1,222 @@
 package dev.seenu.prism.ui.charts.line
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
+import dev.seenu.prism.ui.charts.common.EmptyChart
+import dev.seenu.prism.ui.charts.common.formatAxisValue
+import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
 import dev.seenu.prism.ui.charts.contract.ChartTheme
+import dev.seenu.prism.ui.charts.line.LineChartRenderer.draw
+import dev.seenu.prism.ui.charts.line.LineChartRenderer.drawYAxisPanel
 import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
 
 /**
  * A stateless line chart composable that renders [ChartData] on a Compose Canvas.
  *
- * This composable is fully stateless — it receives data and callbacks but manages
- * no internal state. Theming is controlled entirely through [ChartTheme].
+ * ## Features
+ * - **Animated enter:** all points rise from the X-axis baseline on first composition.
+ * - **Axis labels:** Y-axis value ticks (left) and X-axis category labels (bottom).
+ * - **Grid lines:** horizontal reference lines across the plot area.
+ * - **Area fill:** optional semi-transparent gradient under the line.
+ * - **Smooth curves:** optional Catmull-Rom bezier curves via [ChartTheme.smoothCurve].
+ * - **Selection highlight:** tapping a point highlights it with an outer ring;
+ *   pass the selected point back via [selectedDataPoint] to persist the highlight
+ *   across recompositions.
+ * - **Tooltip:** a floating label + value tooltip above the selected point when
+ *   [ChartTheme.showSelectionTooltip] is `true`.
+ * - **Legend:** optional row below the chart; enabled via [ChartTheme.showLegend].
+ * - **Scrollable mode:** when [ChartTheme.minPointSpacing] `> 0.dp`, the chart becomes
+ *   horizontally scrollable with the Y-axis pinned on the left, ensuring points never
+ *   appear closer than the specified distance. Stretches to fill when data is sparse.
+ * - **Pinch-to-zoom:** in scrollable mode, pinching with two fingers adjusts point spacing
+ *   between `[minPointSpacing, minPointSpacing × 8]`. Single-finger scroll is unaffected.
  *
- * @param data The [ChartData] to render. Each [DataPoint] becomes a point on the line.
- * @param modifier [Modifier] for layout customization.
- * @param theme The [ChartTheme] controlling colors, dimensions, and text styles.
- * @param onDataPointClick Callback invoked when a data point is tapped, receiving the [DataPoint].
+ * ## Statelessness
+ * This composable owns no business state. The parent is responsible for
+ * tracking [selectedDataPoint] (e.g., with `remember { mutableStateOf<DataPoint?>(null) }`).
+ *
+ * ## Empty state
+ * When [data.dataPoints] is empty, an [EmptyChart] placeholder is shown automatically.
+ *
+ * @param data              The [ChartData] to render. Each [DataPoint] becomes a point on the line.
+ * @param modifier          [Modifier] for layout customization.
+ * @param theme             The [ChartTheme] controlling all visual properties.
+ * @param selectedDataPoint The currently selected [DataPoint], or `null`. Pass the value
+ *                          returned by [onDataPointClick] to keep the highlight in sync.
+ * @param onDataPointClick  Callback invoked when the user taps near a data point.
+ *                          The nearest point within [LineChartDefaults.POINT_HIT_TOLERANCE_PX]
+ *                          pixels is passed. `null` disables tap detection.
  */
 @Composable
 fun PrismLineChart(
     data: ChartData,
     modifier: Modifier = Modifier,
     theme: ChartTheme = DefaultPrismChartTheme(),
+    selectedDataPoint: DataPoint? = null,
     onDataPointClick: ((DataPoint) -> Unit)? = null
 ) {
-    val points = data.dataPoints
-    if (points.isEmpty()) return
+    if (data.dataPoints.isEmpty()) {
+        EmptyChart(modifier = modifier, theme = theme)
+        return
+    }
 
-    val pointPositions = remember(points) { mutableListOf<Pair<Offset, DataPoint>>() }
+    val textMeasurer = rememberTextMeasurer()
+    val animationProgress = rememberChartAnimationProgress(
+        enabled = theme.animationEnabled,
+        durationMs = theme.animationDurationMs
+    )
 
-    Canvas(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(theme.chartPadding)
-            .then(
-                if (onDataPointClick != null) {
-                    Modifier.pointerInput(points) {
-                        detectTapGestures { tapOffset ->
-                            pointPositions
-                                .minByOrNull { (offset, _) ->
-                                    (offset - tapOffset).getDistance()
-                                }
-                                ?.let { (_, dataPoint) ->
-                                    onDataPointClick(dataPoint)
-                                }
+    // Shared between gesture handler and draw block — both on the main thread.
+    val pointPositions = remember(data.dataPoints) { mutableListOf<Pair<Offset, DataPoint>>() }
+
+    val pointerInputModifier: Modifier = if (onDataPointClick != null) {
+        Modifier.pointerInput(data.dataPoints) {
+            detectTapGestures { tapOffset ->
+                val nearest = pointPositions.minByOrNull { (pos, _) ->
+                    (pos - tapOffset).getDistance()
+                }
+                if (nearest != null &&
+                    (nearest.first - tapOffset).getDistance() <= LineChartDefaults.POINT_HIT_TOLERANCE_PX
+                ) {
+                    onDataPointClick(nearest.second)
+                }
+            }
+        }
+    } else Modifier
+
+    val density = LocalDensity.current
+    val minPointSpacingPx = with(density) { theme.minPointSpacing.toPx() }
+    val scrollable = minPointSpacingPx > 0f && data.dataPoints.size > 1
+
+    if (scrollable) {
+        val minValue = data.dataPoints.minOf { it.value }
+        val maxValue = data.dataPoints.maxOf { it.value }
+            .let { if (it == minValue) minValue + 1.0 else it }
+
+        // zoomFactor is clamped to [1, 8]: can zoom in up to 8×, but never shrink below minPointSpacing.
+        var zoomFactor by remember { mutableStateOf(1f) }
+
+        // Two-finger pinch handled here; single-finger scroll handled by horizontalScroll below.
+        // Consuming 2-finger events prevents horizontalScroll from interpreting them as drags.
+        val pinchZoomModifier = Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                do {
+                    val event = awaitPointerEvent()
+                    if (event.changes.size >= 2) {
+                        val zoom = event.calculateZoom()
+                        if (zoom != 1f) {
+                            zoomFactor = (zoomFactor * zoom).coerceIn(1f, 8f)
+                            event.changes.forEach { it.consume() }
                         }
                     }
-                } else Modifier
-            )
-    ) {
-        pointPositions.clear()
-
-        val maxValue = points.maxOf { it.value }
-        val minValue = points.minOf { it.value }
-        val valueRange = (maxValue - minValue).takeIf { it > 0.0 } ?: 1.0
-
-        val chartWidth = size.width
-        val chartHeight = size.height
-        val stepX = if (points.size > 1) chartWidth / (points.size - 1) else chartWidth / 2
-
-        // Draw grid lines
-        if (theme.showGridLines) {
-            drawGridLines(theme, chartHeight, chartWidth)
-        }
-
-        // Draw axes
-        drawLine(
-            color = theme.axisColor,
-            start = Offset(0f, chartHeight),
-            end = Offset(chartWidth, chartHeight),
-            strokeWidth = theme.strokeWidth.toPx()
-        )
-        drawLine(
-            color = theme.axisColor,
-            start = Offset(0f, 0f),
-            end = Offset(0f, chartHeight),
-            strokeWidth = theme.strokeWidth.toPx()
-        )
-
-        // Draw line path
-        val path = Path()
-        val color = theme.colors.first()
-
-        points.forEachIndexed { index, point ->
-            val x = index * stepX
-            val y = chartHeight - ((point.value - minValue) / valueRange * chartHeight).toFloat()
-            val offset = Offset(x, y)
-
-            pointPositions.add(offset to point)
-
-            if (index == 0) {
-                path.moveTo(x, y)
-            } else {
-                path.lineTo(x, y)
+                } while (event.changes.any { it.pressed })
             }
         }
 
-        drawPath(
-            path = path,
-            color = color,
-            style = Stroke(
-                width = theme.strokeWidth.toPx(),
-                cap = StrokeCap.Round
-            )
-        )
+        val effectiveSpacingPx = minPointSpacingPx * zoomFactor
 
-        // Draw data points
-        pointPositions.forEach { (offset, _) ->
-            drawCircle(
-                color = color,
-                radius = theme.pointSize.toPx() / 2,
-                center = offset
+        // Y-axis panel width — mirrors computeCartesianChartBounds left inset
+        val yAxisWidthDp: Dp = with(density) {
+            val sample = textMeasurer.measure(formatAxisValue(maxValue), theme.axisLabelStyle)
+            (theme.chartPadding.toPx() + sample.size.width + theme.axisLabelGap.toPx()).toDp()
+        }
+
+        // Minimum scrollable content width: padding + (n-1) spacings + padding
+        val n = data.dataPoints.size
+        val contentWidthDp: Dp = with(density) {
+            (theme.chartPadding.toPx() * 2 + (n - 1) * effectiveSpacingPx).toDp()
+        }
+
+        val scrollState = rememberScrollState()
+
+        Row(
+            modifier = modifier
+                .fillMaxSize()
+                .then(pinchZoomModifier)
+        ) {
+            // Fixed Y-axis panel
+            Canvas(
+                modifier = Modifier
+                    .width(yAxisWidthDp)
+                    .fillMaxHeight()
+            ) {
+                drawYAxisPanel(
+                    minValue = minValue,
+                    maxValue = maxValue,
+                    theme = theme,
+                    textMeasurer = textMeasurer
+                )
+            }
+
+            // Scrollable line canvas — expands to fill container when content is narrow
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val availableWidth = maxWidth
+                val canvasWidth = maxOf(contentWidthDp, availableWidth)
+                val scrollEnabled = contentWidthDp > availableWidth
+
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .then(if (scrollEnabled) Modifier.horizontalScroll(scrollState) else Modifier)
+                ) {
+                    Canvas(
+                        modifier = Modifier
+                            .width(canvasWidth)
+                            .fillMaxHeight()
+                            .then(pointerInputModifier)
+                    ) {
+                        draw(
+                            data = data,
+                            theme = theme,
+                            textMeasurer = textMeasurer,
+                            animationProgress = animationProgress,
+                            selectedDataPoint = selectedDataPoint,
+                            pointPositions = pointPositions,
+                            skipYAxis = true
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        Canvas(
+            modifier = modifier
+                .fillMaxSize()
+                .then(pointerInputModifier)
+        ) {
+            draw(
+                data = data,
+                theme = theme,
+                textMeasurer = textMeasurer,
+                animationProgress = animationProgress,
+                selectedDataPoint = selectedDataPoint,
+                pointPositions = pointPositions
             )
         }
-    }
-}
-
-private fun DrawScope.drawGridLines(theme: ChartTheme, chartHeight: Float, chartWidth: Float) {
-    val gridCount = 5
-    for (i in 0..gridCount) {
-        val y = chartHeight * i / gridCount
-        drawLine(
-            color = theme.gridColor,
-            start = Offset(0f, y),
-            end = Offset(chartWidth, y),
-            strokeWidth = 1f
-        )
     }
 }

@@ -4,10 +4,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
+import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import dev.seenu.prism.ui.creator.PrismChartCreatorScreen
 import dev.seenu.prism.ui.dashboard.PrismDashboardScreen
+import dev.seenu.prism.ui.detail.PrismChartDetailScreen
 
 /**
  * Navigation routes for the Prism analytics UI.
@@ -65,6 +68,17 @@ fun PrismNavHost(
             PrismChartCreatorScreen(
                 onSave = { navController.popBackStack() },
                 onCancel = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = PrismRoutes.DETAIL,
+            arguments = listOf(navArgument("chartId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val chartId = backStackEntry.arguments?.getString("chartId") ?: return@composable
+            PrismChartDetailScreen(
+                chartId = chartId,
+                onBack = { navController.popBackStack() }
             )
         }
     }
