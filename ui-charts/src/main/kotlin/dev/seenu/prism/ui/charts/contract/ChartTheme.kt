@@ -170,6 +170,31 @@ interface ChartTheme {
     /** Angular gap between adjacent pie slices in degrees. Default: `1f`. */
     val sliceGapDegrees: Float get() = 1f
 
+    // ── Interaction ───────────────────────────────────────────────────────────
+
+    /**
+     * Maximum tap/scrub distance (by x) that still registers a hit on a data
+     * element. Used by line-chart point hit-testing and the bar-chart
+     * nearest-bar tap fallback. Default: `20.dp`.
+     */
+    val tapHitToleranceDp: Dp get() = 20.dp
+
+    /**
+     * Enables the long-press-then-drag "scrub" tooltip on line and bar charts.
+     * When `true`, holding then dragging shows a floating tooltip that snaps to
+     * the nearest element under the finger. Default: `true`.
+     */
+    val scrubEnabled: Boolean get() = true
+
+    /**
+     * Whether to draw a vertical crosshair line at the scrubbed x position while
+     * scrubbing. Default: `true`.
+     */
+    val showScrubCrosshair: Boolean get() = true
+
+    /** Color of the scrub crosshair line. Default: `Color(0x99000000)` (≈60% black). */
+    val crosshairColor: Color get() = Color(0x99000000)
+
     // ── Tooltip ───────────────────────────────────────────────────────────────
 
     /** Show a label + value tooltip above the selected element. Default: `true`. */

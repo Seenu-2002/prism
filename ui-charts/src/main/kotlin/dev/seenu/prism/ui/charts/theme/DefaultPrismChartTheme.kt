@@ -64,6 +64,10 @@ import dev.seenu.prism.ui.charts.contract.ChartTheme
  * @param tooltipBackgroundColor Background color of the selection tooltip.
  * @param tooltipTextColor       Text color inside the selection tooltip.
  * @param tooltipCornerRadius    Corner radius of the selection tooltip.
+ * @param tapHitToleranceDp      Max tap/scrub hit distance (by x) on data elements.
+ * @param scrubEnabled           Enables long-press-drag scrub tooltip on line/bar.
+ * @param showScrubCrosshair     Draw a vertical crosshair at the scrub x.
+ * @param crosshairColor         Color of the scrub crosshair line.
  */
 data class DefaultPrismChartTheme(
     override val colors: List<Color> = defaultColors,
@@ -115,7 +119,11 @@ data class DefaultPrismChartTheme(
     override val showSelectionTooltip: Boolean = true,
     override val tooltipBackgroundColor: Color = Color(0xFF212121),
     override val tooltipTextColor: Color = Color.White,
-    override val tooltipCornerRadius: Dp = 6.dp
+    override val tooltipCornerRadius: Dp = 6.dp,
+    override val tapHitToleranceDp: Dp = 20.dp,
+    override val scrubEnabled: Boolean = true,
+    override val showScrubCrosshair: Boolean = true,
+    override val crosshairColor: Color = Color(0x99000000)
 ) : ChartTheme {
 
     companion object {
