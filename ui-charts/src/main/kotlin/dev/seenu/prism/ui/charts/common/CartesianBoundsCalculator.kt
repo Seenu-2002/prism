@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextMeasurer
 import dev.seenu.prism.ui.charts.contract.ChartTheme
+import dev.seenu.prism.ui.charts.contract.LegendPosition
 
 /**
  * Computes the inner [ChartBounds] for a Cartesian chart (line or bar) by measuring
@@ -31,36 +32,31 @@ internal fun computeCartesianChartBounds(
 ): ChartBounds = with(density) {
     val paddingPx = theme.chartPadding.toPx()
     val labelGapPx = theme.axisLabelGap.toPx()
+    val pos = theme.legendPosition
 
-    // Left inset: measure the widest possible Y-axis label
-    val leftInset = if (theme.showYAxisLabels) {
-        val widestLabel = formatAxisValue(maxValue)
-        val measured = textMeasurer.measure(widestLabel, theme.axisLabelStyle)
-        paddingPx + measured.size.width.toFloat() + labelGapPx
-    } else {
-        paddingPx
-    }
+    // Legend reserve: vertical thickness for Top/Bottom, fixed width band for Left/Right.
+    val legendThicknessPx = if (theme.showLegend) theme.legendSwatchSize.toPx() + labelGapPx * 3 else 0f
+    val legendWidthPx = if (theme.showLegend) theme.legendWidth.toPx() else 0f
+    val legendTop = if (theme.showLegend && pos == LegendPosition.Top) legendThicknessPx else 0f
+    val legendBottom = if (theme.showLegend && pos == LegendPosition.Bottom) legendThicknessPx else 0f
+    val legendLeft = if (theme.showLegend && pos == LegendPosition.Left) legendWidthPx else 0f
+    val legendRight = if (theme.showLegend && pos == LegendPosition.Right) legendWidthPx else 0f
 
-    // Bottom inset: measure a sample X-axis label for height
-    val legendHeightPx = if (theme.showLegend) {
-        theme.legendSwatchSize.toPx() + labelGapPx * 3
+    val yLabelInset = if (theme.showYAxisLabels) {
+        val measured = textMeasurer.measure(formatAxisValue(maxValue), theme.axisLabelStyle)
+        measured.size.width.toFloat() + labelGapPx
     } else 0f
 
-    val bottomInset = if (theme.showXAxisLabels && hasLabels) {
+    val xLabelInset = if (theme.showXAxisLabels && hasLabels) {
         val measured = textMeasurer.measure("Wg", theme.axisLabelStyle)
-        paddingPx + measured.size.height.toFloat() + labelGapPx + legendHeightPx
-    } else {
-        paddingPx + legendHeightPx
-    }
-
-    // Top inset: extra room so top data points aren't clipped
-    val topInset = paddingPx + theme.pointSize.toPx()
+        measured.size.height.toFloat() + labelGapPx
+    } else 0f
 
     ChartBounds(
-        left = leftInset,
-        top = topInset,
-        right = canvasSize.width - paddingPx,
-        bottom = canvasSize.height - bottomInset
+        left = paddingPx + yLabelInset + legendLeft,
+        top = paddingPx + theme.pointSize.toPx() + legendTop,
+        right = canvasSize.width - paddingPx - legendRight,
+        bottom = canvasSize.height - paddingPx - xLabelInset - legendBottom
     )
 }
 
