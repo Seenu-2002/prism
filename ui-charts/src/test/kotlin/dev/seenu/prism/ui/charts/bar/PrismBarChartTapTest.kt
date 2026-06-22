@@ -52,4 +52,37 @@ class PrismBarChartTapTest {
         rule.waitForIdle()
         assert(clicked != null) { "Expected nearest-bar fallback to fire, got null" }
     }
+
+    /**
+     * Regression test for C1 (geometry divergence in scrollable+scrolling mode).
+     *
+     * Renders [PrismBarChart] in scrollable mode (minBarWidth = 40.dp) on a canvas
+     * that is narrow enough to force horizontal scrolling.  The Y-axis is pinned in a
+     * separate panel, so [computeBarRects] must suppress the Y-axis label inset
+     * (skipYAxis = true) to match the renderer's bounds.  Without the fix, every hit-test
+     * rect would be shifted right by the label-width and taps near the first bar would miss.
+     */
+    @Test
+    fun scrollable_tap_nearFirstBar_selectsNearestBar() {
+        var clicked: DataPoint? = null
+        rule.setContent {
+            PrismBarChart(
+                data = data,
+                // 160 dp wide: with 3 bars × 40 dp + spacing, content overflows → scroll path.
+                modifier = Modifier.size(160.dp, 200.dp),
+                theme = DefaultPrismChartTheme(minBarWidth = 40.dp),
+                onDataPointClick = { clicked = it }
+            )
+        }
+        rule.waitForIdle()
+        // Tap somewhere in the left portion of the scrollable canvas (near bar "A").
+        // The Y-axis panel occupies ~50 px; bars start just after it.
+        // A tap at x=80 should land near the first bar and trigger the nearest-bar fallback.
+        rule.onRoot().performTouchInput { click(Offset(80f, 100f)) }
+        rule.waitForIdle()
+        assert(clicked != null) {
+            "Expected scrollable nearest-bar fallback to fire, got null. " +
+                "C1 fix: recomputeBarRects must pass skipYAxis=true in scroll mode."
+        }
+    }
 }

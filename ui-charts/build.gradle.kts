@@ -70,7 +70,7 @@ dependencies {
     testImplementation(libs.junit5.api)
     testRuntimeOnly(libs.junit5.engine)
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.4")
-    testRuntimeOnly("org.junit.vintage:junit-vintage-engine:5.11.4")
+    testRuntimeOnly(libs.junit5.vintage.engine)
     testImplementation(libs.kotest.assertions.core)
     testImplementation(libs.robolectric)
     testImplementation(libs.compose.ui.test.junit4)

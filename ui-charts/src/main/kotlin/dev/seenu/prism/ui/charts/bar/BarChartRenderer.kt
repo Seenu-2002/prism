@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.unit.dp
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.ui.charts.common.ChartBounds
@@ -27,8 +26,9 @@ import dev.seenu.prism.ui.charts.contract.ChartTheme
 /**
  * Internal drawing logic for [PrismBarChart].
  *
- * The [barRects] list is populated during [draw] with the **final** (non-animated)
- * bar rectangles, used for gesture hit-testing.
+ * Bar-rect geometry is derived from [computeBarRects] (single source of truth shared with
+ * the hit-test path). The renderer maintains its own local rect list for drawing purposes
+ * and does **not** mutate the caller's hit-test state.
  *
  * Drawing order:
  * 1. Background
@@ -46,15 +46,20 @@ internal object BarChartRenderer {
     /**
      * Renders the full bar chart onto the receiving [DrawScope].
      *
+     * Bar-rect geometry is computed via [computeBarRects] — the same function used by
+     * `onSizeChanged` for hit-testing — so drawing and hit-testing can never diverge.
+     * This function does **not** mutate any external hit-test list; hit-testing is owned
+     * exclusively by the layout path ([PrismBarChart]'s `onSizeChanged` callback).
+     *
      * @param data              The [ChartData] to render.
      * @param theme             The chart theme.
      * @param textMeasurer      Text measurer from `rememberTextMeasurer()`.
      * @param animationProgress Progress in `[0f, 1f]`.
      * @param selectedDataPoint The currently selected [DataPoint], or `null`.
-     * @param barRects          Mutable list populated with `(Rect, DataPoint)` pairs
-     *                          for hit-testing. Cleared before each draw.
      * @param skipYAxis         When `true`, skips the Y-axis line and labels (used when
      *                          the Y-axis is rendered in a separate pinned panel canvas).
+     *                          Must match the value used in [computeBarRects] for the same
+     *                          canvas so that bounds are computed identically.
      */
     fun DrawScope.draw(
         data: ChartData,
@@ -62,18 +67,16 @@ internal object BarChartRenderer {
         textMeasurer: TextMeasurer,
         animationProgress: Float,
         selectedDataPoint: DataPoint?,
-        barRects: MutableList<Pair<Rect, DataPoint>>,
         skipYAxis: Boolean = false
     ) {
-        barRects.clear()
         val points = data.dataPoints
         if (points.isEmpty()) return
 
         val maxValue = points.maxOf { it.value }.let { if (it <= 0.0) 1.0 else it }
-        val minValue = 0.0
 
         // When skipping the Y-axis, suppress the Y-axis label inset so bars fill from paddingPx.
-        val boundsTheme = if (skipYAxis) {
+        // This mirrors the boundsTheme override in computeBarRects — both must agree.
+        val boundsTheme: ChartTheme = if (skipYAxis) {
             object : ChartTheme by theme { override val showYAxisLabels: Boolean get() = false }
         } else {
             theme
@@ -86,12 +89,22 @@ internal object BarChartRenderer {
             hasLabels = points.isNotEmpty()
         )
 
+        // Derive bar geometry via the shared function so drawing and hit-testing can never diverge.
+        val localBarRects: List<Pair<Rect, DataPoint>> = computeBarRects(
+            canvasSize = size,
+            density = this,
+            theme = theme,
+            textMeasurer = textMeasurer,
+            points = points,
+            skipYAxis = skipYAxis
+        )
+
         val minBarWidthPx = theme.minBarWidth.toPx()
-        val (barWidth, barSpacing) = if (minBarWidthPx > 0f) {
-            minBarWidthPx to BarChartDefaults.DEFAULT_BAR_SPACING_DP.dp.toPx()
+        val barWidth = if (minBarWidthPx > 0f) {
+            minBarWidthPx
         } else {
             val total = bounds.width * BarChartDefaults.SPACING_FRACTION
-            (bounds.width - total) / points.size to total / (points.size + 1)
+            (bounds.width - total) / points.size
         }
         val cornerRadiusPx = theme.barCornerRadius.toPx()
 
@@ -101,28 +114,10 @@ internal object BarChartRenderer {
         // 2. Grid
         drawHorizontalGrid(bounds, theme, theme.yAxisTickCount)
 
-        // Pre-compute bar positions for drawing and hit-testing
-        val barCenterXList = mutableListOf<Float>()
-        val barXList = mutableListOf<Float>()
-        val barAnimHeights = mutableListOf<Float>()
-        val barFullHeights = mutableListOf<Float>()
-
-        points.forEachIndexed { index, point ->
-            val x = bounds.left + barSpacing + index * (barWidth + barSpacing)
-            barXList += x
-            barCenterXList += x + barWidth / 2f
-            val fullBarHeight = ((point.value / maxValue) * bounds.height).toFloat()
-            barFullHeights += fullBarHeight
-            barAnimHeights += fullBarHeight * animationProgress
-            barRects += Rect(
-                offset = Offset(x, bounds.bottom - fullBarHeight),
-                size = Size(barWidth, fullBarHeight)
-            ) to point
-        }
-
         // 3. Bars — drawn BEFORE axes so the X-axis baseline renders on top of bar bottoms
-        points.forEachIndexed { index, point ->
-            val animatedBarHeight = barAnimHeights[index]
+        localBarRects.forEachIndexed { index, (rect, point) ->
+            val fullBarHeight = rect.height
+            val animatedBarHeight = fullBarHeight * animationProgress
             if (animatedBarHeight > 0f) {
                 val color = theme.colors[index % theme.colors.size]
                 val isSelected = point.label == selectedDataPoint?.label
@@ -131,7 +126,7 @@ internal object BarChartRenderer {
                     addRoundRect(
                         RoundRect(
                             rect = Rect(
-                                offset = Offset(barXList[index], bounds.bottom - animatedBarHeight),
+                                offset = Offset(rect.left, bounds.bottom - animatedBarHeight),
                                 size = Size(barWidth, animatedBarHeight)
                             ),
                             topLeft = CornerRadius(cornerRadiusPx),
@@ -159,11 +154,12 @@ internal object BarChartRenderer {
 
         // 5. Y-axis labels
         if (theme.showYAxisLabels && !skipYAxis) {
-            drawYAxisLabels(bounds, minValue, maxValue, theme.yAxisTickCount, theme, textMeasurer)
+            drawYAxisLabels(bounds, 0.0, maxValue, theme.yAxisTickCount, theme, textMeasurer)
         }
 
         // 6. X-axis labels
         if (theme.showXAxisLabels) {
+            val barCenterXList = localBarRects.map { (rect, _) -> rect.center.x }
             drawXAxisLabels(
                 bounds = bounds,
                 labels = points.map { it.label },
@@ -175,7 +171,7 @@ internal object BarChartRenderer {
 
         // 7. Selection highlight border
         selectedDataPoint?.let { selected ->
-            barRects.firstOrNull { (_, point) -> point.label == selected.label }
+            localBarRects.firstOrNull { (_, point) -> point.label == selected.label }
                 ?.let { (rect, _) ->
                     val borderPath = Path().apply {
                         addRoundRect(
@@ -198,7 +194,7 @@ internal object BarChartRenderer {
 
         // 8. Tooltip
         if (theme.showSelectionTooltip && selectedDataPoint != null) {
-            barRects.firstOrNull { (_, point) -> point.label == selectedDataPoint.label }
+            localBarRects.firstOrNull { (_, point) -> point.label == selectedDataPoint.label }
                 ?.let { (rect, point) ->
                     drawSelectionTooltip(
                         label = point.label,

@@ -19,7 +19,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
@@ -34,7 +33,6 @@ import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.ui.charts.bar.BarChartRenderer.draw
 import dev.seenu.prism.ui.charts.bar.BarChartRenderer.drawYAxisPanel
 import dev.seenu.prism.ui.charts.common.EmptyChart
-import dev.seenu.prism.ui.charts.common.computeCartesianChartBounds
 import dev.seenu.prism.ui.charts.common.findNearestByX
 import dev.seenu.prism.ui.charts.common.formatAxisValue
 import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
@@ -91,46 +89,32 @@ fun PrismBarChart(
         durationMs = theme.animationDurationMs
     )
 
-    // Final (non-animated) bar rects for hit testing.
-    // Populated both during the Canvas draw phase (for production rendering) and via
-    // onSizeChanged (for reliable layout-phase population, which enables Compose unit testing).
+    // Hit-test rects, keyed on data points and populated exclusively from the layout phase
+    // (onSizeChanged). The renderer computes its own local rects via computeBarRects and does
+    // not mutate this list, eliminating any cross-phase write hazard.
     val barRects = remember(data.dataPoints) { mutableListOf<Pair<Rect, DataPoint>>() }
 
     val density = LocalDensity.current
     val tapTolerancePx = with(density) { theme.tapHitToleranceDp.toPx() }
 
     /**
-     * Re-computes [barRects] from [canvasSize] during the layout phase so that tap hit-testing
-     * works even before the Canvas draw callback runs (e.g. in Compose unit tests with Robolectric).
+     * Populates [barRects] with hit-test geometry during the layout phase so that tap
+     * hit-testing works without a draw pass (e.g. in Compose unit tests under Robolectric).
+     *
+     * Uses [computeBarRects] — the single source of truth for bar geometry — with the correct
+     * [skipYAxis] flag for the current layout branch, so rects always match drawn bar positions.
      */
-    fun recomputeBarRects(canvasSize: Size, effectiveTheme: ChartTheme) {
-        if (canvasSize.width <= 0f || canvasSize.height <= 0f) return
-        val points = data.dataPoints
-        val maxValue = points.maxOf { it.value }.let { if (it <= 0.0) 1.0 else it }
-        val bounds = computeCartesianChartBounds(
+    fun recomputeBarRects(canvasSize: Size, effectiveTheme: ChartTheme, skipYAxis: Boolean) {
+        val rects = computeBarRects(
             canvasSize = canvasSize,
             density = density,
             theme = effectiveTheme,
             textMeasurer = textMeasurer,
-            maxValue = maxValue,
-            hasLabels = points.isNotEmpty()
+            points = data.dataPoints,
+            skipYAxis = skipYAxis
         )
-        val minBarWidthPx = with(density) { effectiveTheme.minBarWidth.toPx() }
-        val (barWidth, barSpacing) = if (minBarWidthPx > 0f) {
-            minBarWidthPx to BarChartDefaults.DEFAULT_BAR_SPACING_DP.dp.let { with(density) { it.toPx() } }
-        } else {
-            val total = bounds.width * BarChartDefaults.SPACING_FRACTION
-            (bounds.width - total) / points.size to total / (points.size + 1)
-        }
         barRects.clear()
-        points.forEachIndexed { index, point ->
-            val x = bounds.left + barSpacing + index * (barWidth + barSpacing)
-            val fullBarHeight = ((point.value / maxValue) * bounds.height).toFloat()
-            barRects += Rect(
-                offset = Offset(x, bounds.bottom - fullBarHeight),
-                size = Size(barWidth, fullBarHeight)
-            ) to point
-        }
+        barRects.addAll(rects)
     }
 
     val pointerInputModifier: Modifier = if (onDataPointClick != null) {
@@ -236,7 +220,10 @@ fun PrismBarChart(
                         modifier = Modifier
                             .width(canvasWidth)
                             .fillMaxHeight()
-                            .onSizeChanged { recomputeBarRects(it.toSize(), drawTheme) }
+                            // skipYAxis = true mirrors the draw() call below — required so that
+                            // computeBarRects suppresses the Y-axis inset in bounds.left, matching
+                            // the renderer's boundsTheme override for this canvas.
+                            .onSizeChanged { recomputeBarRects(it.toSize(), drawTheme, skipYAxis = true) }
                             .then(pointerInputModifier)
                     ) {
                         draw(
@@ -245,7 +232,6 @@ fun PrismBarChart(
                             textMeasurer = textMeasurer,
                             animationProgress = animationProgress,
                             selectedDataPoint = selectedDataPoint,
-                            barRects = barRects,
                             skipYAxis = true
                         )
                     }
@@ -256,7 +242,8 @@ fun PrismBarChart(
         Canvas(
             modifier = modifier
                 .fillMaxSize()
-                .onSizeChanged { recomputeBarRects(it.toSize(), theme) }
+                // skipYAxis = false mirrors the draw() call below.
+                .onSizeChanged { recomputeBarRects(it.toSize(), theme, skipYAxis = false) }
                 .then(pointerInputModifier)
         ) {
             draw(
@@ -264,8 +251,7 @@ fun PrismBarChart(
                 theme = theme,
                 textMeasurer = textMeasurer,
                 animationProgress = animationProgress,
-                selectedDataPoint = selectedDataPoint,
-                barRects = barRects
+                selectedDataPoint = selectedDataPoint
             )
         }
     }
