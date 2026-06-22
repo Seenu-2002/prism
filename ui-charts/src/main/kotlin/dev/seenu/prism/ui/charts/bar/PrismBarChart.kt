@@ -40,6 +40,8 @@ import dev.seenu.prism.ui.charts.common.ScrubTarget
 import dev.seenu.prism.ui.charts.common.findNearestByX
 import dev.seenu.prism.ui.charts.common.formatAxisValue
 import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
+import dev.seenu.prism.ui.charts.common.resolveRenderSeries
+import dev.seenu.prism.ui.charts.contract.BarGrouping
 import dev.seenu.prism.ui.charts.contract.ChartTheme
 import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
 
@@ -63,6 +65,9 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  *   between `[minBarWidth, minBarWidth × 8]`. Single-finger scroll is unaffected.
  * - **Scrub tooltip:** long-press then drag shows a floating tooltip that snaps to the
  *   nearest bar; controlled by [ChartTheme.scrubEnabled].
+ * - **Multi-series:** when [ChartData.series] is non-empty, series render as grouped or stacked
+ *   bars per [ChartTheme.barGrouping], each series in a distinct color with a per-series legend.
+ *   With only [ChartData.dataPoints], renders one per-category bar (unchanged).
  *
  * ## Statelessness
  * The parent is responsible for tracking [selectedDataPoint].
@@ -84,7 +89,7 @@ fun PrismBarChart(
     selectedDataPoint: DataPoint? = null,
     onDataPointClick: ((DataPoint) -> Unit)? = null
 ) {
-    if (data.dataPoints.isEmpty()) {
+    if (data.dataPoints.isEmpty() && data.series.all { it.dataPoints.isEmpty() }) {
         EmptyChart(modifier = modifier, theme = theme)
         return
     }
@@ -96,9 +101,9 @@ fun PrismBarChart(
     )
 
     // Hit-test rects, keyed on data points and populated exclusively from the layout phase
-    // (onSizeChanged). The renderer computes its own local rects via computeBarRects and does
+    // (onSizeChanged). The renderer computes its own local slots via computeBarLayout and does
     // not mutate this list, eliminating any cross-phase write hazard.
-    val barRects = remember(data.dataPoints) { mutableListOf<Pair<Rect, DataPoint>>() }
+    val barRects = remember(data.dataPoints, data.series) { mutableListOf<Pair<Rect, DataPoint>>() }
 
     val density = LocalDensity.current
     val tapTolerancePx = with(density) { theme.tapHitToleranceDp.toPx() }
@@ -107,24 +112,23 @@ fun PrismBarChart(
      * Populates [barRects] with hit-test geometry during the layout phase so that tap
      * hit-testing works without a draw pass (e.g. in Compose unit tests under Robolectric).
      *
-     * Uses [computeBarRects] — the single source of truth for bar geometry — with the correct
+     * Uses [computeBarLayout] — the single source of truth for bar geometry — with the correct
      * [skipYAxis] flag for the current layout branch, so rects always match drawn bar positions.
      */
     fun recomputeBarRects(canvasSize: Size, effectiveTheme: ChartTheme, skipYAxis: Boolean) {
-        val rects = computeBarRects(
-            canvasSize = canvasSize,
-            density = density,
-            theme = effectiveTheme,
-            textMeasurer = textMeasurer,
-            points = data.dataPoints,
-            skipYAxis = skipYAxis
-        )
+        val series = resolveRenderSeries(data, effectiveTheme.colors, emptySet())
+            .filter { !it.hidden && it.dataPoints.isNotEmpty() }
+        val rects = computeBarLayout(
+            canvasSize = canvasSize, density = density, theme = effectiveTheme,
+            textMeasurer = textMeasurer, series = series,
+            multiSeries = data.series.isNotEmpty(), skipYAxis = skipYAxis
+        ).map { it.rect to it.point }
         barRects.clear()
         barRects.addAll(rects)
     }
 
     val pointerInputModifier: Modifier = if (onDataPointClick != null) {
-        Modifier.pointerInput(data.dataPoints) {
+        Modifier.pointerInput(data.dataPoints, data.series) {
             detectTapGestures { tapOffset ->
                 val exact = barRects.firstOrNull { (rect, _) -> rect.contains(tapOffset) }?.second
                 val hit = exact ?: findNearestByX(
@@ -137,7 +141,7 @@ fun PrismBarChart(
         }
     } else Modifier
 
-    var scrubbed by remember(data.dataPoints) { mutableStateOf<ScrubTarget?>(null) }
+    var scrubbed by remember(data.dataPoints, data.series) { mutableStateOf<ScrubTarget?>(null) }
 
     fun resolveScrub(x: Float): ScrubTarget? = findNearestByX(
         elements = barRects.map { (rect, _) -> rect.center.x to rect },
@@ -148,7 +152,7 @@ fun PrismBarChart(
     }
 
     val scrubModifier: Modifier = if (theme.scrubEnabled) {
-        Modifier.pointerInput(data.dataPoints) {
+        Modifier.pointerInput(data.dataPoints, data.series) {
             detectDragGesturesAfterLongPress(
                 onDragStart = { off -> scrubbed = resolveScrub(off.x) },
                 onDrag = { change, _ -> change.consume(); scrubbed = resolveScrub(change.position.x) },
@@ -163,7 +167,19 @@ fun PrismBarChart(
     val scrollable = minBarWidthPx > 0f
 
     if (scrollable) {
-        val maxValue = data.dataPoints.maxOf { it.value }.let { if (it <= 0.0) 1.0 else it }
+        val categoryCount = run {
+            val s = resolveRenderSeries(data, theme.colors, emptySet()).filter { it.dataPoints.isNotEmpty() }
+            if (s.isEmpty()) 0 else s.maxOf { it.dataPoints.size }
+        }
+        val maxValue = run {
+            val s = resolveRenderSeries(data, theme.colors, emptySet()).filter { !it.hidden && it.dataPoints.isNotEmpty() }
+            if (s.isEmpty()) 1.0 else when (theme.barGrouping) {
+                BarGrouping.Grouped ->
+                    s.flatMap { it.dataPoints.map { p -> p.value } }.maxOrNull() ?: 1.0
+                BarGrouping.Stacked ->
+                    (0 until categoryCount).maxOf { i -> s.sumOf { r -> r.dataPoints.getOrNull(i)?.value ?: 0.0 } }
+            }.let { if (it <= 0.0) 1.0 else it }
+        }
 
         // zoomFactor is clamped to [1, 8]: can zoom in up to 8×, but never shrink below minBarWidth.
         var zoomFactor by remember { mutableStateOf(1f) }
@@ -200,9 +216,8 @@ fun PrismBarChart(
         }
 
         val barSpacingPx = with(density) { BarChartDefaults.DEFAULT_BAR_SPACING_DP.dp.toPx() }
-        val n = data.dataPoints.size
         val contentWidthDp: Dp = with(density) {
-            (theme.chartPadding.toPx() + n * effectiveBarWidthPx + (n + 1) * barSpacingPx).toDp()
+            (theme.chartPadding.toPx() + categoryCount * effectiveBarWidthPx + (categoryCount + 1) * barSpacingPx).toDp()
         }
 
         Row(
@@ -252,7 +267,7 @@ fun PrismBarChart(
                             modifier = Modifier
                                 .fillMaxSize()
                                 // skipYAxis = true mirrors the draw() call below — required so that
-                                // computeBarRects suppresses the Y-axis inset in bounds.left, matching
+                                // computeBarLayout suppresses the Y-axis inset in bounds.left, matching
                                 // the renderer's boundsTheme override for this canvas.
                                 .onSizeChanged { recomputeBarRects(it.toSize(), drawTheme, skipYAxis = true) }
                                 .then(pointerInputModifier)

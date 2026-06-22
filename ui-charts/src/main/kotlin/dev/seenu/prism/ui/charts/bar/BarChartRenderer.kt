@@ -21,13 +21,15 @@ import dev.seenu.prism.ui.charts.common.drawSelectionTooltip
 import dev.seenu.prism.ui.charts.common.drawXAxisLabels
 import dev.seenu.prism.ui.charts.common.drawYAxisLabels
 import dev.seenu.prism.ui.charts.common.formatAxisValue
+import dev.seenu.prism.ui.charts.common.resolveRenderSeries
+import dev.seenu.prism.ui.charts.contract.BarGrouping
 import dev.seenu.prism.ui.charts.contract.ChartTheme
 
 /**
  * Internal drawing logic for [PrismBarChart].
  *
- * Bar-rect geometry is derived from [computeBarRects] (single source of truth shared with
- * the hit-test path). The renderer maintains its own local rect list for drawing purposes
+ * Bar-rect geometry is derived from [computeBarLayout] (single source of truth shared with
+ * the hit-test path). The renderer maintains its own local slot list for drawing purposes
  * and does **not** mutate the caller's hit-test state.
  *
  * Drawing order:
@@ -47,7 +49,7 @@ internal object BarChartRenderer {
     /**
      * Renders the full bar chart onto the receiving [DrawScope].
      *
-     * Bar-rect geometry is computed via [computeBarRects] — the same function used by
+     * Bar-rect geometry is computed via [computeBarLayout] — the same function used by
      * `onSizeChanged` for hit-testing — so drawing and hit-testing can never diverge.
      * This function does **not** mutate any external hit-test list; hit-testing is owned
      * exclusively by the layout path ([PrismBarChart]'s `onSizeChanged` callback).
@@ -59,7 +61,7 @@ internal object BarChartRenderer {
      * @param selectedDataPoint The currently selected [DataPoint], or `null`.
      * @param skipYAxis         When `true`, skips the Y-axis line and labels (used when
      *                          the Y-axis is rendered in a separate pinned panel canvas).
-     *                          Must match the value used in [computeBarRects] for the same
+     *                          Must match the value used in [computeBarLayout] for the same
      *                          canvas so that bounds are computed identically.
      */
     fun DrawScope.draw(
@@ -71,158 +73,106 @@ internal object BarChartRenderer {
         scrubAnchorX: Float? = null,
         skipYAxis: Boolean = false
     ) {
-        val points = data.dataPoints
-        if (points.isEmpty()) return
+        val visibleSeries = resolveRenderSeries(data, theme.colors, emptySet())
+            .filter { !it.hidden && it.dataPoints.isNotEmpty() }
+        if (visibleSeries.isEmpty()) return
+        val multiSeries = data.series.isNotEmpty()
 
-        val maxValue = points.maxOf { it.value }.let { if (it <= 0.0) 1.0 else it }
+        // Y-axis max mirrors computeBarLayout (grouped: max value; stacked: max per-category sum).
+        val categoryCount = visibleSeries.maxOf { it.dataPoints.size }
+        val maxValue = when (theme.barGrouping) {
+            BarGrouping.Grouped ->
+                visibleSeries.flatMap { it.dataPoints.map { p -> p.value } }.maxOrNull() ?: 1.0
+            BarGrouping.Stacked ->
+                (0 until categoryCount).maxOf { i -> visibleSeries.sumOf { s -> s.dataPoints.getOrNull(i)?.value ?: 0.0 } }
+        }.let { if (it <= 0.0) 1.0 else it }
 
-        // When skipping the Y-axis, suppress the Y-axis label inset so bars fill from paddingPx.
-        // This mirrors the boundsTheme override in computeBarRects — both must agree.
         val boundsTheme: ChartTheme = if (skipYAxis) {
             object : ChartTheme by theme { override val showYAxisLabels: Boolean get() = false }
-        } else {
-            theme
-        }
+        } else theme
         val bounds = computeCartesianChartBounds(
-            canvasSize = size,
-            theme = boundsTheme,
-            textMeasurer = textMeasurer,
-            maxValue = maxValue,
-            hasLabels = points.isNotEmpty()
+            canvasSize = size, theme = boundsTheme, textMeasurer = textMeasurer,
+            maxValue = maxValue, hasLabels = true
         )
 
-        // Derive bar geometry via the shared function so drawing and hit-testing can never diverge.
-        val localBarRects: List<Pair<Rect, DataPoint>> = computeBarRects(
-            canvasSize = size,
-            density = this,
-            theme = theme,
-            textMeasurer = textMeasurer,
-            points = points,
-            skipYAxis = skipYAxis
+        val slots = computeBarLayout(
+            canvasSize = size, density = this, theme = theme, textMeasurer = textMeasurer,
+            series = visibleSeries, multiSeries = multiSeries, skipYAxis = skipYAxis
         )
-
-        val minBarWidthPx = theme.minBarWidth.toPx()
-        val barWidth = if (minBarWidthPx > 0f) {
-            minBarWidthPx
-        } else {
-            val total = bounds.width * BarChartDefaults.SPACING_FRACTION
-            (bounds.width - total) / points.size
-        }
         val cornerRadiusPx = theme.barCornerRadius.toPx()
 
         // 1. Background
         drawRect(color = theme.backgroundColor)
-
         // 2. Grid
         drawHorizontalGrid(bounds, theme, theme.yAxisTickCount)
-
-        // 2b. Scrub crosshair (behind bars)
+        // 2b. Scrub crosshair
         if (scrubAnchorX != null && theme.showScrubCrosshair) {
-            drawLine(
-                color = theme.crosshairColor,
-                start = Offset(scrubAnchorX, bounds.top),
-                end = Offset(scrubAnchorX, bounds.bottom),
-                strokeWidth = theme.strokeWidth.toPx()
-            )
+            drawLine(theme.crosshairColor, Offset(scrubAnchorX, bounds.top), Offset(scrubAnchorX, bounds.bottom), strokeWidth = theme.strokeWidth.toPx())
         }
 
-        // 3. Bars — drawn BEFORE axes so the X-axis baseline renders on top of bar bottoms
-        localBarRects.forEachIndexed { index, (rect, point) ->
-            val fullBarHeight = rect.height
-            val animatedBarHeight = fullBarHeight * animationProgress
-            if (animatedBarHeight > 0f) {
-                val color = theme.colors[index % theme.colors.size]
-                val isSelected = point.label == selectedDataPoint?.label
-                val barColor = if (isSelected) color.copy(alpha = 0.85f) else color
+        // 3. Bars — animate each rect uniformly toward the baseline (works for grouped + stacked).
+        slots.forEach { slot ->
+            val animTop = bounds.bottom - (bounds.bottom - slot.rect.top) * animationProgress
+            val animBottom = bounds.bottom - (bounds.bottom - slot.rect.bottom) * animationProgress
+            val h = animBottom - animTop
+            if (h > 0f) {
+                val tl = if (slot.roundedTop) CornerRadius(cornerRadiusPx) else CornerRadius.Zero
                 val barPath = Path().apply {
                     addRoundRect(
                         RoundRect(
-                            rect = Rect(
-                                offset = Offset(rect.left, bounds.bottom - animatedBarHeight),
-                                size = Size(barWidth, animatedBarHeight)
-                            ),
-                            topLeft = CornerRadius(cornerRadiusPx),
-                            topRight = CornerRadius(cornerRadiusPx),
-                            bottomLeft = CornerRadius.Zero,
-                            bottomRight = CornerRadius.Zero
+                            rect = Rect(Offset(slot.rect.left, animTop), Size(slot.rect.width, h)),
+                            topLeft = tl, topRight = tl, bottomLeft = CornerRadius.Zero, bottomRight = CornerRadius.Zero
                         )
                     )
                 }
-                drawPath(barPath, barColor)
+                val isSelected = slot.point.label == selectedDataPoint?.label
+                drawPath(barPath, if (isSelected) slot.color.copy(alpha = 0.85f) else slot.color)
             }
         }
 
-        // 4. Axes — on top of bar bottoms
+        // 4. Axes
         if (skipYAxis) {
-            drawLine(
-                color = theme.axisColor,
-                start = Offset(bounds.left, bounds.bottom),
-                end = Offset(bounds.right, bounds.bottom),
-                strokeWidth = theme.strokeWidth.toPx()
-            )
-        } else {
-            drawAxes(bounds, theme)
-        }
+            drawLine(theme.axisColor, Offset(bounds.left, bounds.bottom), Offset(bounds.right, bounds.bottom), strokeWidth = theme.strokeWidth.toPx())
+        } else drawAxes(bounds, theme)
 
         // 5. Y-axis labels
-        if (theme.showYAxisLabels && !skipYAxis) {
-            drawYAxisLabels(bounds, 0.0, maxValue, theme.yAxisTickCount, theme, textMeasurer)
-        }
+        if (theme.showYAxisLabels && !skipYAxis) drawYAxisLabels(bounds, 0.0, maxValue, theme.yAxisTickCount, theme, textMeasurer)
 
-        // 6. X-axis labels
+        // 6. X-axis labels — one per category, centered under the category slot.
         if (theme.showXAxisLabels) {
-            val barCenterXList = localBarRects.map { (rect, _) -> rect.center.x }
-            drawXAxisLabels(
-                bounds = bounds,
-                labels = points.map { it.label },
-                xPositions = barCenterXList,
-                theme = theme,
-                textMeasurer = textMeasurer
-            )
+            val labelPoints = visibleSeries.maxByOrNull { it.dataPoints.size }!!.dataPoints
+            // category center x = midpoint of that category's slots
+            val centers = (0 until categoryCount).map { c ->
+                val catSlots = slots.filter { s -> labelPoints.getOrNull(c)?.let { it.label == s.point.label } == true }
+                if (catSlots.isEmpty()) bounds.left else (catSlots.minOf { it.rect.left } + catSlots.maxOf { it.rect.right }) / 2f
+            }
+            drawXAxisLabels(bounds, labelPoints.map { it.label }, centers, theme, textMeasurer)
         }
 
-        // 7. Selection highlight border
-        selectedDataPoint?.let { selected ->
-            localBarRects.firstOrNull { (_, point) -> point.label == selected.label }
-                ?.let { (rect, _) ->
-                    val borderPath = Path().apply {
-                        addRoundRect(
-                            RoundRect(
-                                rect = rect,
-                                topLeft = CornerRadius(cornerRadiusPx),
-                                topRight = CornerRadius(cornerRadiusPx),
-                                bottomLeft = CornerRadius.Zero,
-                                bottomRight = CornerRadius.Zero
-                            )
-                        )
-                    }
-                    drawPath(
-                        path = borderPath,
-                        color = theme.highlightColor,
-                        style = Stroke(width = theme.highlightStrokeWidth.toPx() * 2)
-                    )
+        // 7. Selection highlight border (first matching slot)
+        selectedDataPoint?.let { sel ->
+            slots.firstOrNull { it.point.label == sel.label }?.let { slot ->
+                val tl = if (slot.roundedTop) CornerRadius(cornerRadiusPx) else CornerRadius.Zero
+                val borderPath = Path().apply {
+                    addRoundRect(RoundRect(rect = slot.rect, topLeft = tl, topRight = tl, bottomLeft = CornerRadius.Zero, bottomRight = CornerRadius.Zero))
                 }
+                drawPath(borderPath, theme.highlightColor, style = Stroke(width = theme.highlightStrokeWidth.toPx() * 2))
+            }
         }
 
         // 8. Tooltip
         if (theme.showSelectionTooltip && selectedDataPoint != null) {
-            localBarRects.firstOrNull { (_, point) -> point.label == selectedDataPoint.label }
-                ?.let { (rect, point) ->
-                    drawSelectionTooltip(
-                        label = point.label,
-                        value = formatAxisValue(point.value),
-                        anchorX = rect.center.x,
-                        anchorY = rect.top,
-                        theme = theme,
-                        textMeasurer = textMeasurer
-                    )
-                }
+            slots.firstOrNull { it.point.label == selectedDataPoint.label }?.let { slot ->
+                drawSelectionTooltip(slot.point.label, formatAxisValue(slot.point.value), slot.rect.center.x, slot.rect.top, theme, textMeasurer)
+            }
         }
 
-        // 9. Legend
+        // 9. Legend — per series (multi) or per category (single-series legacy)
         if (theme.showLegend) {
-            val entries = points.mapIndexed { i, point ->
-                LegendEntry(point.label, theme.colors[i % theme.colors.size])
+            val entries = if (multiSeries) {
+                visibleSeries.map { LegendEntry(it.name, it.color) }
+            } else {
+                visibleSeries.first().dataPoints.mapIndexed { i, p -> LegendEntry(p.label, theme.colors[i % theme.colors.size]) }
             }
             drawLegend(entries, bounds, theme, textMeasurer)
         }
