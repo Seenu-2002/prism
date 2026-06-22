@@ -137,6 +137,9 @@ interface ChartTheme {
      */
     val legendWidth: Dp get() = 96.dp
 
+    /** Opacity applied to a disabled (hidden) legend item's swatch and label. Default: `0.35f`. */
+    val legendDisabledAlpha: Float get() = 0.35f
+
     // ── Line chart extras ─────────────────────────────────────────────────────
 
     /** Whether to fill the area under the line with a semi-transparent gradient. Default: `false`. */

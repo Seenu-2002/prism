@@ -56,6 +56,7 @@ import dev.seenu.prism.ui.charts.contract.LegendPosition
  * @param legendLabelStyle   Text style for legend item labels.
  * @param legendPosition Side of the plot on which the legend is drawn.
  * @param legendWidth Reserved band width for Left/Right legends.
+ * @param legendDisabledAlpha    Opacity for a disabled (hidden) legend item's swatch and label.
  * @param showAreaFill           Whether to fill the area under the line.
  * @param areaFillAlpha          Alpha for the area fill.
  * @param smoothCurve            Draw smooth Catmull-Rom bezier curves on line charts.
@@ -115,6 +116,7 @@ data class DefaultPrismChartTheme(
     ),
     override val legendPosition: LegendPosition = LegendPosition.Bottom,
     override val legendWidth: Dp = 96.dp,
+    override val legendDisabledAlpha: Float = 0.35f,
     override val showAreaFill: Boolean = false,
     override val areaFillAlpha: Float = 0.25f,
     override val smoothCurve: Boolean = false,
