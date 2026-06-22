@@ -614,6 +614,15 @@ ui-charts/
    }
    ```
 
+## Feature Demo Rule (non-negotiable)
+
+**Every `:ui-charts` feature must be exercisable in `:sample-charts`.** When you add a new
+chart type, theme option, or interaction, you MUST either add a new demo chart/section in
+`sample-charts/.../ChartsSampleScreen.kt` or enable/wire the feature into an existing sample
+chart — paired with a Paparazzi golden and/or interaction test where it makes sense. A chart
+feature is not "done" until it is visible and testable in the sample app. Include this as an
+explicit task in any implementation plan.
+
 ## Adding New Chart Types
 
 See `docs/adding-chart-type.md` for the complete process. In brief:
@@ -623,7 +632,7 @@ See `docs/adding-chart-type.md` for the complete process. In brief:
 3. Create internal `<Type>Renderer` and `<Type>Defaults`
 4. Add Paparazzi screenshot tests (standard, empty, single point, custom theme)
 5. Register in `:ui` chart factory
-6. Add to `:sample-charts` app
+6. Add to `:sample-charts` app (per the Feature Demo Rule above)
 
 ## Links
 
