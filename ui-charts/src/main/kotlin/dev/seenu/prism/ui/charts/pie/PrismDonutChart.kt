@@ -11,7 +11,8 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  * A stateless donut chart composable.
  *
  * Convenience wrapper around [PrismPieChart] with a default [donutFraction] of `0.55f`.
- * All behaviour, interaction, and theming from [PrismPieChart] is inherited.
+ * All behaviour, interaction, and theming from [PrismPieChart] is inherited — including
+ * the interactive legend ([hiddenSeries] + [onLegendItemClick]).
  *
  * Override [theme] to change the hole size:
  * ```kotlin
@@ -24,6 +25,8 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  *                          [DefaultPrismChartTheme] with `donutFraction = 0.55f`.
  * @param selectedDataPoint The currently selected [DataPoint], or `null`.
  * @param onDataPointClick  Callback invoked when the user taps a slice. `null` disables tap detection.
+ * @param hiddenSeries      Set of slice labels to exclude from the donut. Hoisted — parent manages state.
+ * @param onLegendItemClick Callback fired when the user taps a legend item. `null` disables legend taps.
  *
  * @see PrismPieChart
  */
@@ -33,7 +36,9 @@ fun PrismDonutChart(
     modifier: Modifier = Modifier,
     theme: ChartTheme = DefaultPrismChartTheme(donutFraction = 0.55f),
     selectedDataPoint: DataPoint? = null,
-    onDataPointClick: ((DataPoint) -> Unit)? = null
+    onDataPointClick: ((DataPoint) -> Unit)? = null,
+    hiddenSeries: Set<String> = emptySet(),
+    onLegendItemClick: ((String) -> Unit)? = null
 ) {
-    PrismPieChart(data, modifier, theme, selectedDataPoint, onDataPointClick)
+    PrismPieChart(data, modifier, theme, selectedDataPoint, onDataPointClick, hiddenSeries, onLegendItemClick)
 }

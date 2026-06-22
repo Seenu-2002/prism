@@ -7,11 +7,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.toSize
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
+import dev.seenu.prism.ui.charts.common.ChartBounds
 import dev.seenu.prism.ui.charts.common.EmptyChart
+import dev.seenu.prism.ui.charts.common.LegendEntry
+import dev.seenu.prism.ui.charts.common.computeLegendItemRects
 import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
 import dev.seenu.prism.ui.charts.contract.ChartTheme
 import dev.seenu.prism.ui.charts.pie.PieChartRenderer.draw
@@ -29,6 +37,10 @@ import kotlin.math.sqrt
  * - **Selection pop-out:** the selected slice moves outward from the center for visual feedback.
  * - **Slice gap:** a small angular gap between slices for visual clarity.
  * - **Legend:** optional row of slice labels; enabled via [ChartTheme.showLegend].
+ * - **Interactive legend:** pass [hiddenSeries] + [onLegendItemClick] to toggle slice
+ *   visibility; tapping a legend item fires [onLegendItemClick] before the slice-angle tap.
+ *   Hidden slices vanish from the pie (remaining slices re-proportion to fill 360°) but
+ *   remain visible and dimmed in the legend so the user can re-enable them.
  *
  * ## Statelessness
  * The parent is responsible for tracking [selectedDataPoint].
@@ -41,6 +53,12 @@ import kotlin.math.sqrt
  * @param theme             The [ChartTheme] controlling all visual properties.
  * @param selectedDataPoint The currently selected [DataPoint], or `null`.
  * @param onDataPointClick  Callback invoked when the user taps a slice. `null` disables tap detection.
+ * @param hiddenSeries      Set of slice labels that should be excluded from the drawn pie.
+ *                          Hidden slices still appear in the legend, dimmed by
+ *                          [ChartTheme.legendDisabledAlpha]. Hoisted — the parent manages state.
+ * @param onLegendItemClick Callback fired when the user taps a legend item. Receives the slice
+ *                          label. Legend tap takes precedence over slice-angle tap. `null` disables
+ *                          legend tap detection.
  */
 @Composable
 fun PrismPieChart(
@@ -48,7 +66,9 @@ fun PrismPieChart(
     modifier: Modifier = Modifier,
     theme: ChartTheme = DefaultPrismChartTheme(),
     selectedDataPoint: DataPoint? = null,
-    onDataPointClick: ((DataPoint) -> Unit)? = null
+    onDataPointClick: ((DataPoint) -> Unit)? = null,
+    hiddenSeries: Set<String> = emptySet(),
+    onLegendItemClick: ((String) -> Unit)? = null
 ) {
     val points = data.dataPoints
     val total = points.sumOf { it.value }
@@ -64,44 +84,96 @@ fun PrismPieChart(
         durationMs = theme.animationDurationMs
     )
 
-    // True (non-animated) sweep angles computed once per data change.
+    val density = LocalDensity.current
+
+    // True (non-animated) sweep angles for ALL points — used to find the original slice index.
     val sliceAngles = remember(points) {
         points.map { (it.value / total * 360.0).toFloat() }
+    }
+
+    // Visible points (those not hidden) and their re-proportioned sweep angles.
+    val visiblePoints = remember(points, hiddenSeries) {
+        points.filter { it.label !in hiddenSeries }
+    }
+    val visibleTotal = remember(visiblePoints) { visiblePoints.sumOf { it.value } }
+    val visibleSliceAngles = remember(visiblePoints, visibleTotal) {
+        if (visibleTotal <= 0.0) emptyList()
+        else visiblePoints.map { (it.value / visibleTotal * 360.0).toFloat() }
+    }
+
+    // Legend hit-test rects: populated via onSizeChanged when onLegendItemClick is non-null.
+    val legendItemRects = remember(points, hiddenSeries) { mutableListOf<Pair<Rect, String>>() }
+
+    fun recomputeLegendRects(canvasSize: Size) {
+        if (!theme.showLegend || onLegendItemClick == null) { legendItemRects.clear(); return }
+        val entries = points.mapIndexed { i, point ->
+            LegendEntry(point.label, theme.colors[i % theme.colors.size], enabled = point.label !in hiddenSeries)
+        }
+        val paddingPx = with(density) { theme.chartPadding.toPx() }
+        val legendReservePx = with(density) {
+            theme.legendSwatchSize.toPx() + theme.axisLabelGap.toPx() * 6
+        }
+        val availableHeight = canvasSize.height - legendReservePx
+        val diameter = min(canvasSize.width - paddingPx * 2, availableHeight - paddingPx * 2)
+        val radius = diameter / 2f
+        val centerY = paddingPx + (availableHeight - paddingPx * 2) / 2f
+        // legendBounds.bottom is used by computeLegendItemRects (LegendPosition.Bottom) as the
+        // anchor: items are placed at bottom + rowGap*2.  Set bottom = centerY + radius so
+        // items land just below the pie circle inside the reserved legend band.
+        val legendBounds = ChartBounds(
+            left = paddingPx,
+            top = centerY + radius + with(density) { theme.axisLabelGap.toPx() * 2 },
+            right = canvasSize.width - paddingPx,
+            bottom = centerY + radius
+        )
+        val rects = computeLegendItemRects(entries, legendBounds, theme, textMeasurer, density)
+        legendItemRects.clear()
+        legendItemRects.addAll(rects.map { it.first to it.second.label })
     }
 
     Canvas(
         modifier = modifier
             .fillMaxSize()
+            .onSizeChanged { recomputeLegendRects(it.toSize()) }
             .then(
-                if (onDataPointClick != null) {
-                    Modifier.pointerInput(points) {
+                if (onDataPointClick != null || onLegendItemClick != null) {
+                    Modifier.pointerInput(points, hiddenSeries) {
                         detectTapGestures { tapOffset ->
-                            val centerX = size.width / 2f
-                            val centerY = size.height / 2f
-                            val outerRadius = min(size.width, size.height) / 2f -
-                                theme.chartPadding.toPx()
-                            val innerRadius = outerRadius * theme.donutFraction
+                            // Legend hit takes precedence over slice-angle tap.
+                            val legendHit = legendItemRects.firstOrNull { it.first.contains(tapOffset) }?.second
+                            if (legendHit != null && onLegendItemClick != null) {
+                                onLegendItemClick(legendHit)
+                                return@detectTapGestures
+                            }
 
-                            val dx = tapOffset.x - centerX
-                            val dy = tapOffset.y - centerY
-                            val distance = sqrt(dx * dx + dy * dy)
+                            if (onDataPointClick != null) {
+                                val centerX = size.width / 2f
+                                val centerY = size.height / 2f
+                                val outerRadius = min(size.width, size.height) / 2f -
+                                    theme.chartPadding.toPx()
+                                val innerRadius = outerRadius * theme.donutFraction
 
-                            // Outside outer radius or inside donut hole — ignore
-                            if (distance > outerRadius || distance < innerRadius) return@detectTapGestures
+                                val dx = tapOffset.x - centerX
+                                val dy = tapOffset.y - centerY
+                                val distance = sqrt(dx * dx + dy * dy)
 
-                            // Convert tap to angle in [0, 360) starting from 12 o'clock
-                            var angleDeg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble()))
-                            if (angleDeg < 0) angleDeg += 360.0
-                            // Rotate so 0° = top (matching -90° start angle in drawArc)
-                            angleDeg = (angleDeg + 90.0) % 360.0
+                                // Outside outer radius or inside donut hole — ignore
+                                if (distance > outerRadius || distance < innerRadius) return@detectTapGestures
 
-                            // Walk cumulative animated angles to find the tapped slice
-                            var cumulative = 0.0
-                            sliceAngles.forEachIndexed { i, trueSweep ->
-                                cumulative += trueSweep * animationProgress
-                                if (angleDeg <= cumulative) {
-                                    onDataPointClick(points[i])
-                                    return@detectTapGestures
+                                // Convert tap to angle in [0, 360) starting from 12 o'clock
+                                var angleDeg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble()))
+                                if (angleDeg < 0) angleDeg += 360.0
+                                // Rotate so 0° = top (matching -90° start angle in drawArc)
+                                angleDeg = (angleDeg + 90.0) % 360.0
+
+                                // Walk cumulative animated angles of VISIBLE slices to find the tapped one
+                                var cumulative = 0.0
+                                visibleSliceAngles.forEachIndexed { i, trueSweep ->
+                                    cumulative += trueSweep * animationProgress
+                                    if (angleDeg <= cumulative) {
+                                        onDataPointClick(visiblePoints[i])
+                                        return@detectTapGestures
+                                    }
                                 }
                             }
                         }
@@ -115,7 +187,8 @@ fun PrismPieChart(
             textMeasurer = textMeasurer,
             animationProgress = animationProgress,
             selectedDataPoint = selectedDataPoint,
-            sliceAngles = sliceAngles
+            sliceAngles = sliceAngles,
+            hiddenSeries = hiddenSeries
         )
     }
 }
