@@ -122,6 +122,42 @@ fun ChartsSampleScreen() {
             )
         }
 
+        // Line Chart — Smooth (Bezier)
+        ChartSection(title = "Line Chart — Smooth (Bezier)") {
+            PrismLineChart(
+                data = standardData,
+                theme = DefaultPrismChartTheme(smoothCurve = true),
+                onDataPointClick = { selectedPoint = it }
+            )
+        }
+
+        // Line Chart — Area Gradient
+        ChartSection(title = "Line Chart — Area Gradient") {
+            PrismLineChart(
+                data = standardData,
+                theme = DefaultPrismChartTheme(smoothCurve = true, showAreaFill = true),
+                onDataPointClick = { selectedPoint = it }
+            )
+        }
+
+        // Line Chart — Scrub tooltip (long-press, then drag)
+        ChartSection(title = "Line Chart — Scrub (long-press + drag)") {
+            PrismLineChart(
+                data = standardData,
+                theme = defaultTheme,
+                onDataPointClick = { selectedPoint = it }
+            )
+        }
+
+        // Bar Chart — Scrub tooltip (long-press, then drag)
+        ChartSection(title = "Bar Chart — Scrub (long-press + drag)") {
+            PrismBarChart(
+                data = standardData,
+                theme = defaultTheme,
+                onDataPointClick = { selectedPoint = it }
+            )
+        }
+
         // Edge Cases
         Text("Edge Cases", style = MaterialTheme.typography.titleLarge)
 
