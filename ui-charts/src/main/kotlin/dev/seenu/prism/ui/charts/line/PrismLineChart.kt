@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -26,7 +27,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
+import dev.seenu.prism.ui.charts.common.ChartScrubOverlay
 import dev.seenu.prism.ui.charts.common.EmptyChart
+import dev.seenu.prism.ui.charts.common.ScrubTarget
+import dev.seenu.prism.ui.charts.common.findNearestByX
 import dev.seenu.prism.ui.charts.common.formatAxisValue
 import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
 import dev.seenu.prism.ui.charts.contract.ChartTheme
@@ -110,6 +114,28 @@ fun PrismLineChart(
             }
         }
     } else Modifier
+
+    var scrubbed by remember(data.dataPoints) { mutableStateOf<ScrubTarget?>(null) }
+
+    fun resolveScrub(x: Float): ScrubTarget? = findNearestByX(
+        elements = pointPositions.map { (offset, _) -> offset.x to offset },
+        targetX = x
+    )?.let { offset ->
+        val point = pointPositions.first { it.first == offset }.second
+        ScrubTarget(anchor = offset, point = point)
+    }
+
+    val scrubModifier: Modifier = if (theme.scrubEnabled) {
+        Modifier.pointerInput(data.dataPoints) {
+            detectDragGesturesAfterLongPress(
+                onDragStart = { off -> scrubbed = resolveScrub(off.x) },
+                onDrag = { change, _ -> change.consume(); scrubbed = resolveScrub(change.position.x) },
+                onDragEnd = { scrubbed = null },
+                onDragCancel = { scrubbed = null }
+            )
+        }
+    } else Modifier
+
     val minPointSpacingPx = with(density) { theme.minPointSpacing.toPx() }
     val scrollable = minPointSpacingPx > 0f && data.dataPoints.size > 1
 
@@ -185,38 +211,60 @@ fun PrismLineChart(
                         .fillMaxSize()
                         .then(if (scrollEnabled) Modifier.horizontalScroll(scrollState) else Modifier)
                 ) {
-                    Canvas(
-                        modifier = Modifier
+                    Box(
+                        Modifier
                             .width(canvasWidth)
                             .fillMaxHeight()
-                            .then(pointerInputModifier)
                     ) {
-                        draw(
-                            data = data,
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(pointerInputModifier)
+                                .then(scrubModifier)
+                        ) {
+                            draw(
+                                data = data,
+                                theme = theme,
+                                textMeasurer = textMeasurer,
+                                animationProgress = animationProgress,
+                                selectedDataPoint = selectedDataPoint,
+                                pointPositions = pointPositions,
+                                scrubAnchorX = scrubbed?.anchor?.x,
+                                skipYAxis = true
+                            )
+                        }
+                        ChartScrubOverlay(
+                            target = scrubbed,
                             theme = theme,
-                            textMeasurer = textMeasurer,
-                            animationProgress = animationProgress,
-                            selectedDataPoint = selectedDataPoint,
-                            pointPositions = pointPositions,
-                            skipYAxis = true
+                            canvasWidthPx = with(density) { canvasWidth.toPx() }
                         )
                     }
                 }
             }
         }
     } else {
-        Canvas(
-            modifier = modifier
-                .fillMaxSize()
-                .then(pointerInputModifier)
-        ) {
-            draw(
-                data = data,
+        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            val canvasWidthPx = constraints.maxWidth.toFloat()
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(pointerInputModifier)
+                    .then(scrubModifier)
+            ) {
+                draw(
+                    data = data,
+                    theme = theme,
+                    textMeasurer = textMeasurer,
+                    animationProgress = animationProgress,
+                    selectedDataPoint = selectedDataPoint,
+                    pointPositions = pointPositions,
+                    scrubAnchorX = scrubbed?.anchor?.x
+                )
+            }
+            ChartScrubOverlay(
+                target = scrubbed,
                 theme = theme,
-                textMeasurer = textMeasurer,
-                animationProgress = animationProgress,
-                selectedDataPoint = selectedDataPoint,
-                pointPositions = pointPositions
+                canvasWidthPx = canvasWidthPx
             )
         }
     }
