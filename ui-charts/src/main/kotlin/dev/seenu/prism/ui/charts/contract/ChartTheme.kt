@@ -127,6 +127,16 @@ interface ChartTheme {
     /** Text style for legend item labels. */
     val legendLabelStyle: TextStyle get() = TextStyle(fontSize = 11.sp, color = labelColor)
 
+    /** Side of the plot area on which to draw the legend. Default: [LegendPosition.Bottom]. */
+    val legendPosition: LegendPosition get() = LegendPosition.Bottom
+
+    /**
+     * Width of the reserved legend band when [legendPosition] is [LegendPosition.Left] or
+     * [LegendPosition.Right]. Long labels may truncate within this band. Ignored for
+     * Top/Bottom. Default: `96.dp`.
+     */
+    val legendWidth: Dp get() = 96.dp
+
     // ── Line chart extras ─────────────────────────────────────────────────────
 
     /** Whether to fill the area under the line with a semi-transparent gradient. Default: `false`. */
