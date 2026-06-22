@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -30,7 +32,10 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
+import dev.seenu.prism.core.model.DataSeries
 import dev.seenu.prism.ui.charts.bar.PrismBarChart
+import dev.seenu.prism.ui.charts.contract.BarGrouping
+import dev.seenu.prism.ui.charts.contract.LegendPosition
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
@@ -61,6 +66,19 @@ fun ChartsSampleScreen() {
     // Interactive controls for the tap-tolerance / tooltip test section.
     var tapToleranceDp by remember { mutableStateOf(20f) }
     var tooltipEnabled by remember { mutableStateOf(true) }
+
+    val multiSeriesData = ChartData(
+        label = "Regional Sales",
+        series = listOf(
+            DataSeries("North", listOf(DataPoint("Q1", 120.0), DataPoint("Q2", 150.0), DataPoint("Q3", 90.0), DataPoint("Q4", 170.0))),
+            DataSeries("South", listOf(DataPoint("Q1", 80.0), DataPoint("Q2", 110.0), DataPoint("Q3", 140.0), DataPoint("Q4", 100.0))),
+            DataSeries("East", listOf(DataPoint("Q1", 60.0), DataPoint("Q2", 70.0), DataPoint("Q3", 130.0), DataPoint("Q4", 120.0)))
+        )
+    )
+    var grouping by remember { mutableStateOf(BarGrouping.Grouped) }
+    var legendPos by remember { mutableStateOf(LegendPosition.Bottom) }
+    var hidden by remember { mutableStateOf(emptySet<String>()) }
+    fun toggleHidden(name: String) { hidden = if (name in hidden) hidden - name else hidden + name }
 
     val standardData = ChartData(
         label = "Monthly Expenses",
@@ -166,6 +184,58 @@ fun ChartsSampleScreen() {
                 theme = defaultTheme,
                 onDataPointClick = { selectedPoint = it }
             )
+        }
+
+        // Multi-series + Legend (interactive)
+        Text("Multi-series + Legend (tap legend to toggle)", style = MaterialTheme.typography.titleLarge)
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text("Bar grouping", style = MaterialTheme.typography.bodyMedium)
+                Row {
+                    BarGrouping.entries.forEach { g ->
+                        if (g == grouping) Button(onClick = { grouping = g }) { Text(g.name) }
+                        else OutlinedButton(onClick = { grouping = g }) { Text(g.name) }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Legend position", style = MaterialTheme.typography.bodyMedium)
+                Row {
+                    LegendPosition.entries.forEach { p ->
+                        if (p == legendPos) Button(onClick = { legendPos = p }) { Text(p.name) }
+                        else OutlinedButton(onClick = { legendPos = p }) { Text(p.name) }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                }
+                if (hidden.isNotEmpty()) Text("Hidden: ${hidden.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(12.dp))
+
+                val msTheme = DefaultPrismChartTheme(
+                    showLegend = true,
+                    legendPosition = legendPos,
+                    barGrouping = grouping
+                )
+
+                Text("Line", style = MaterialTheme.typography.labelLarge)
+                Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                    PrismLineChart(
+                        data = multiSeriesData,
+                        theme = msTheme,
+                        hiddenSeries = hidden,
+                        onLegendItemClick = { toggleHidden(it) }
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                Text("Bar (${grouping.name})", style = MaterialTheme.typography.labelLarge)
+                Box(modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                    PrismBarChart(
+                        data = multiSeriesData,
+                        theme = msTheme,
+                        hiddenSeries = hidden,
+                        onLegendItemClick = { toggleHidden(it) }
+                    )
+                }
+            }
         }
 
         // Interactive — Tap Tolerance & Tooltip (manual testing of nearby-tap + selection tooltip)
