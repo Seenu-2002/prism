@@ -59,6 +59,8 @@ internal object BarChartRenderer {
      * @param textMeasurer      Text measurer from `rememberTextMeasurer()`.
      * @param animationProgress Progress in `[0f, 1f]`.
      * @param selectedDataPoint The currently selected [DataPoint], or `null`.
+     * @param hiddenSeries      Set of series names to exclude from the plotted data. Hidden series
+     *                          still appear in the legend, dimmed at [ChartTheme.legendDisabledAlpha].
      * @param skipYAxis         When `true`, skips the Y-axis line and labels (used when
      *                          the Y-axis is rendered in a separate pinned panel canvas).
      *                          Must match the value used in [computeBarLayout] for the same
@@ -70,11 +72,13 @@ internal object BarChartRenderer {
         textMeasurer: TextMeasurer,
         animationProgress: Float,
         selectedDataPoint: DataPoint?,
+        hiddenSeries: Set<String> = emptySet(),
         scrubAnchorX: Float? = null,
         skipYAxis: Boolean = false
     ) {
-        val visibleSeries = resolveRenderSeries(data, theme.colors, emptySet())
-            .filter { !it.hidden && it.dataPoints.isNotEmpty() }
+        // Resolve all series (including hidden ones for the legend); filter visible for drawing.
+        val resolved = resolveRenderSeries(data, theme.colors, hiddenSeries)
+        val visibleSeries = resolved.filter { !it.hidden && it.dataPoints.isNotEmpty() }
         if (visibleSeries.isEmpty()) return
         val multiSeries = data.series.isNotEmpty()
 
@@ -171,11 +175,12 @@ internal object BarChartRenderer {
             }
         }
 
-        // 9. Legend — per series (multi) or per category (single-series legacy)
+        // 9. Legend — build from the FULL resolved list so hidden series appear dimmed.
         if (theme.showLegend) {
             val entries = if (multiSeries) {
-                visibleSeries.map { LegendEntry(it.name, it.color) }
+                resolved.map { LegendEntry(it.name, it.color, enabled = !it.hidden) }
             } else {
+                // Single-series: per-category labels (visibility dimming n/a here).
                 visibleSeries.first().dataPoints.mapIndexed { i, p -> LegendEntry(p.label, theme.colors[i % theme.colors.size]) }
             }
             drawLegend(entries, bounds, theme, textMeasurer)

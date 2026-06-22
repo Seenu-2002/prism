@@ -56,6 +56,8 @@ internal object LineChartRenderer {
      * @param selectedDataPoint The currently selected [DataPoint], or `null`.
      * @param pointPositions    Mutable list populated with `(canvasOffset, DataPoint)` pairs
      *                          for hit-testing. Cleared before each draw.
+     * @param hiddenSeries      Set of series names to exclude from the plotted data. Hidden series
+     *                          still appear in the legend, dimmed at [ChartTheme.legendDisabledAlpha].
      * @param skipYAxis         When `true`, skips the Y-axis line and labels (used when the
      *                          Y-axis is rendered in a separate pinned panel canvas).
      */
@@ -66,15 +68,15 @@ internal object LineChartRenderer {
         animationProgress: Float,
         selectedDataPoint: DataPoint?,
         pointPositions: MutableList<Pair<Offset, DataPoint>>,
+        hiddenSeries: Set<String> = emptySet(),
         scrubAnchorX: Float? = null,
         skipYAxis: Boolean = false
     ) {
         pointPositions.clear()
 
-        // Resolve series (single-series fallback when data.series is empty). Phase 1 has no
-        // hidden-series wiring yet, so nothing is hidden.
-        val visibleSeries = resolveRenderSeries(data, theme.colors, emptySet())
-            .filter { !it.hidden && it.dataPoints.isNotEmpty() }
+        // Resolve all series (including hidden ones for the legend); filter visible for drawing.
+        val resolved = resolveRenderSeries(data, theme.colors, hiddenSeries)
+        val visibleSeries = resolved.filter { !it.hidden && it.dataPoints.isNotEmpty() }
         if (visibleSeries.isEmpty()) return
 
         val allValues = visibleSeries.flatMap { s -> s.dataPoints.map { it.value } }
@@ -212,12 +214,12 @@ internal object LineChartRenderer {
                 }
         }
 
-        // 11. Legend — per-series for multi-series, single dataset label otherwise.
+        // 11. Legend — build from the FULL resolved list so hidden series appear dimmed.
         if (theme.showLegend) {
             val entries = if (data.series.isNotEmpty()) {
-                visibleSeries.map { LegendEntry(it.name, it.color) }
+                resolved.map { LegendEntry(it.name, it.color, enabled = !it.hidden) }
             } else {
-                listOf(LegendEntry(data.label, visibleSeries.first().color))
+                listOf(LegendEntry(data.label, resolved.first().color))
             }
             drawLegend(
                 entries = entries,

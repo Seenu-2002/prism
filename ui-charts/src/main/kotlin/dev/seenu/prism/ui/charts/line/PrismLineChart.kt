@@ -21,18 +21,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.toSize
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.ui.charts.common.ChartScrubOverlay
 import dev.seenu.prism.ui.charts.common.EmptyChart
+import dev.seenu.prism.ui.charts.common.LegendEntry
 import dev.seenu.prism.ui.charts.common.ScrubTarget
+import dev.seenu.prism.ui.charts.common.computeCartesianChartBounds
+import dev.seenu.prism.ui.charts.common.computeLegendItemRects
 import dev.seenu.prism.ui.charts.common.findNearestByX
 import dev.seenu.prism.ui.charts.common.formatAxisValue
 import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
+import dev.seenu.prism.ui.charts.common.resolveRenderSeries
 import dev.seenu.prism.ui.charts.contract.ChartTheme
 import dev.seenu.prism.ui.charts.line.LineChartRenderer.draw
 import dev.seenu.prism.ui.charts.line.LineChartRenderer.drawYAxisPanel
@@ -53,6 +61,8 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  * - **Tooltip:** a floating label + value tooltip above the selected point when
  *   [ChartTheme.showSelectionTooltip] is `true`.
  * - **Legend:** optional row below the chart; enabled via [ChartTheme.showLegend].
+ * - **Interactive legend:** pass [hiddenSeries] + [onLegendItemClick] to toggle series
+ *   visibility; tapping a legend item fires [onLegendItemClick] before the data-point tap.
  * - **Multi-series:** when [ChartData.series] is non-empty, each series renders as its own
  *   line in a distinct palette color with a per-series legend entry. With only
  *   [ChartData.dataPoints], renders a single line (unchanged).
@@ -72,14 +82,20 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  * When [data.dataPoints] is empty and all [ChartData.series] are also empty, an [EmptyChart]
  * placeholder is shown automatically.
  *
- * @param data              The [ChartData] to render. Each [DataPoint] becomes a point on the line.
- * @param modifier          [Modifier] for layout customization.
- * @param theme             The [ChartTheme] controlling all visual properties.
- * @param selectedDataPoint The currently selected [DataPoint], or `null`. Pass the value
- *                          returned by [onDataPointClick] to keep the highlight in sync.
- * @param onDataPointClick  Callback invoked when the user taps near a data point.
- *                          The nearest point within [ChartTheme.tapHitToleranceDp]
- *                          is passed. `null` disables tap detection.
+ * @param data                The [ChartData] to render. Each [DataPoint] becomes a point on the line.
+ * @param modifier            [Modifier] for layout customization.
+ * @param theme               The [ChartTheme] controlling all visual properties.
+ * @param selectedDataPoint   The currently selected [DataPoint], or `null`. Pass the value
+ *                            returned by [onDataPointClick] to keep the highlight in sync.
+ * @param onDataPointClick    Callback invoked when the user taps near a data point.
+ *                            The nearest point within [ChartTheme.tapHitToleranceDp]
+ *                            is passed. `null` disables tap detection.
+ * @param hiddenSeries        Set of series names that should be excluded from the plotted data.
+ *                            Hidden series still appear in the legend, dimmed by
+ *                            [ChartTheme.legendDisabledAlpha]. Hoisted — the parent manages state.
+ * @param onLegendItemClick   Callback fired when the user taps a legend item. Receives the series
+ *                            name. Legend tap takes precedence over data-point tap. `null` disables
+ *                            legend tap detection.
  */
 @Composable
 fun PrismLineChart(
@@ -87,7 +103,9 @@ fun PrismLineChart(
     modifier: Modifier = Modifier,
     theme: ChartTheme = DefaultPrismChartTheme(),
     selectedDataPoint: DataPoint? = null,
-    onDataPointClick: ((DataPoint) -> Unit)? = null
+    onDataPointClick: ((DataPoint) -> Unit)? = null,
+    hiddenSeries: Set<String> = emptySet(),
+    onLegendItemClick: ((String) -> Unit)? = null
 ) {
     if (data.dataPoints.isEmpty() && data.series.all { it.dataPoints.isEmpty() }) {
         EmptyChart(modifier = modifier, theme = theme)
@@ -106,16 +124,50 @@ fun PrismLineChart(
     val density = LocalDensity.current
     val tapTolerancePx = with(density) { theme.tapHitToleranceDp.toPx() }
 
-    val pointerInputModifier: Modifier = if (onDataPointClick != null) {
-        Modifier.pointerInput(data) {
+    // Legend hit-test rects: populated via onSizeChanged when onLegendItemClick is non-null.
+    val legendItemRects = remember(data, hiddenSeries) { mutableListOf<Pair<Rect, String>>() }
+
+    fun recomputeLegendRects(canvasSize: Size) {
+        if (!theme.showLegend || onLegendItemClick == null) { legendItemRects.clear(); return }
+        val series = resolveRenderSeries(data, theme.colors, hiddenSeries)
+        val entries = if (data.series.isNotEmpty()) {
+            series.map { LegendEntry(it.name, it.color, enabled = !it.hidden) }
+        } else {
+            listOf(LegendEntry(data.label, theme.colors[0]))
+        }
+        val visibleForBounds = series.filter { !it.hidden && it.dataPoints.isNotEmpty() }
+        val maxValue = visibleForBounds.flatMap { it.dataPoints.map { p -> p.value } }
+            .maxOrNull() ?: 1.0
+        val bounds = computeCartesianChartBounds(
+            canvasSize = canvasSize,
+            density = density,
+            theme = theme,
+            textMeasurer = textMeasurer,
+            maxValue = maxValue
+        )
+        val rects = computeLegendItemRects(entries, bounds, theme, textMeasurer, density)
+        legendItemRects.clear()
+        legendItemRects.addAll(rects.map { it.first to it.second.label })
+    }
+
+    val pointerInputModifier: Modifier = if (onDataPointClick != null || onLegendItemClick != null) {
+        Modifier.pointerInput(data, hiddenSeries) {
             detectTapGestures { tapOffset ->
-                val nearest = pointPositions.minByOrNull { (pos, _) ->
-                    (pos - tapOffset).getDistance()
+                // Legend hit takes precedence over data-point tap.
+                val legendHit = legendItemRects.firstOrNull { it.first.contains(tapOffset) }?.second
+                if (legendHit != null && onLegendItemClick != null) {
+                    onLegendItemClick(legendHit)
+                    return@detectTapGestures
                 }
-                if (nearest != null &&
-                    (nearest.first - tapOffset).getDistance() <= tapTolerancePx
-                ) {
-                    onDataPointClick(nearest.second)
+                if (onDataPointClick != null) {
+                    val nearest = pointPositions.minByOrNull { (pos, _) ->
+                        (pos - tapOffset).getDistance()
+                    }
+                    if (nearest != null &&
+                        (nearest.first - tapOffset).getDistance() <= tapTolerancePx
+                    ) {
+                        onDataPointClick(nearest.second)
+                    }
                 }
             }
         }
@@ -225,6 +277,7 @@ fun PrismLineChart(
                         Canvas(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .onSizeChanged { recomputeLegendRects(it.toSize()) }
                                 .then(pointerInputModifier)
                                 .then(scrubModifier)
                         ) {
@@ -235,6 +288,7 @@ fun PrismLineChart(
                                 animationProgress = animationProgress,
                                 selectedDataPoint = selectedDataPoint,
                                 pointPositions = pointPositions,
+                                hiddenSeries = hiddenSeries,
                                 scrubAnchorX = scrubbed?.anchor?.x,
                                 skipYAxis = true
                             )
@@ -254,6 +308,7 @@ fun PrismLineChart(
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
+                    .onSizeChanged { recomputeLegendRects(it.toSize()) }
                     .then(pointerInputModifier)
                     .then(scrubModifier)
             ) {
@@ -264,6 +319,7 @@ fun PrismLineChart(
                     animationProgress = animationProgress,
                     selectedDataPoint = selectedDataPoint,
                     pointPositions = pointPositions,
+                    hiddenSeries = hiddenSeries,
                     scrubAnchorX = scrubbed?.anchor?.x
                 )
             }

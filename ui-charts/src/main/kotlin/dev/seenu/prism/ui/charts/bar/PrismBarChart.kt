@@ -36,7 +36,10 @@ import dev.seenu.prism.ui.charts.bar.BarChartRenderer.draw
 import dev.seenu.prism.ui.charts.bar.BarChartRenderer.drawYAxisPanel
 import dev.seenu.prism.ui.charts.common.ChartScrubOverlay
 import dev.seenu.prism.ui.charts.common.EmptyChart
+import dev.seenu.prism.ui.charts.common.LegendEntry
 import dev.seenu.prism.ui.charts.common.ScrubTarget
+import dev.seenu.prism.ui.charts.common.computeCartesianChartBounds
+import dev.seenu.prism.ui.charts.common.computeLegendItemRects
 import dev.seenu.prism.ui.charts.common.findNearestByX
 import dev.seenu.prism.ui.charts.common.formatAxisValue
 import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
@@ -68,6 +71,8 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  * - **Multi-series:** when [ChartData.series] is non-empty, series render as grouped or stacked
  *   bars per [ChartTheme.barGrouping], each series in a distinct color with a per-series legend.
  *   With only [ChartData.dataPoints], renders one per-category bar (unchanged).
+ * - **Interactive legend:** pass [hiddenSeries] + [onLegendItemClick] to toggle series
+ *   visibility; tapping a legend item fires [onLegendItemClick] before the bar tap.
  *
  * ## Statelessness
  * The parent is responsible for tracking [selectedDataPoint].
@@ -76,11 +81,17 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  * An [EmptyChart] placeholder is shown only when [data.dataPoints] is empty **and** every
  * [data.series] entry also has empty dataPoints (i.e. the chart has no renderable data at all).
  *
- * @param data              The [ChartData] to render. Each [DataPoint] becomes one bar.
- * @param modifier          [Modifier] for layout customization.
- * @param theme             The [ChartTheme] controlling all visual properties.
- * @param selectedDataPoint The currently selected [DataPoint], or `null`.
- * @param onDataPointClick  Callback invoked when the user taps a bar. `null` disables tap detection.
+ * @param data                The [ChartData] to render. Each [DataPoint] becomes one bar.
+ * @param modifier            [Modifier] for layout customization.
+ * @param theme               The [ChartTheme] controlling all visual properties.
+ * @param selectedDataPoint   The currently selected [DataPoint], or `null`.
+ * @param onDataPointClick    Callback invoked when the user taps a bar. `null` disables tap detection.
+ * @param hiddenSeries        Set of series names that should be excluded from the plotted data.
+ *                            Hidden series still appear in the legend, dimmed by
+ *                            [ChartTheme.legendDisabledAlpha]. Hoisted — the parent manages state.
+ * @param onLegendItemClick   Callback fired when the user taps a legend item. Receives the series
+ *                            name. Legend tap takes precedence over bar tap. `null` disables
+ *                            legend tap detection.
  */
 @Composable
 fun PrismBarChart(
@@ -88,7 +99,9 @@ fun PrismBarChart(
     modifier: Modifier = Modifier,
     theme: ChartTheme = DefaultPrismChartTheme(),
     selectedDataPoint: DataPoint? = null,
-    onDataPointClick: ((DataPoint) -> Unit)? = null
+    onDataPointClick: ((DataPoint) -> Unit)? = null,
+    hiddenSeries: Set<String> = emptySet(),
+    onLegendItemClick: ((String) -> Unit)? = null
 ) {
     if (data.dataPoints.isEmpty() && data.series.all { it.dataPoints.isEmpty() }) {
         EmptyChart(modifier = modifier, theme = theme)
@@ -109,6 +122,9 @@ fun PrismBarChart(
     val density = LocalDensity.current
     val tapTolerancePx = with(density) { theme.tapHitToleranceDp.toPx() }
 
+    // Legend hit-test rects: populated via onSizeChanged when onLegendItemClick is non-null.
+    val legendItemRects = remember(data, hiddenSeries) { mutableListOf<Pair<Rect, String>>() }
+
     /**
      * Populates [barRects] with hit-test geometry during the layout phase so that tap
      * hit-testing works without a draw pass (e.g. in Compose unit tests under Robolectric).
@@ -117,7 +133,7 @@ fun PrismBarChart(
      * [skipYAxis] flag for the current layout branch, so rects always match drawn bar positions.
      */
     fun recomputeBarRects(canvasSize: Size, effectiveTheme: ChartTheme, skipYAxis: Boolean) {
-        val series = resolveRenderSeries(data, effectiveTheme.colors, emptySet())
+        val series = resolveRenderSeries(data, effectiveTheme.colors, hiddenSeries)
             .filter { !it.hidden && it.dataPoints.isNotEmpty() }
         val rects = computeBarLayout(
             canvasSize = canvasSize, density = density, theme = effectiveTheme,
@@ -128,16 +144,54 @@ fun PrismBarChart(
         barRects.addAll(rects)
     }
 
-    val pointerInputModifier: Modifier = if (onDataPointClick != null) {
-        Modifier.pointerInput(data.dataPoints, data.series) {
+    fun recomputeLegendRects(canvasSize: Size, effectiveTheme: ChartTheme, skipYAxis: Boolean) {
+        if (!effectiveTheme.showLegend || onLegendItemClick == null) { legendItemRects.clear(); return }
+        val series = resolveRenderSeries(data, effectiveTheme.colors, hiddenSeries)
+        val entries = if (data.series.isNotEmpty()) {
+            series.map { LegendEntry(it.name, it.color, enabled = !it.hidden) }
+        } else {
+            val visibleSeries = series.filter { !it.hidden && it.dataPoints.isNotEmpty() }
+            if (visibleSeries.isEmpty()) { legendItemRects.clear(); return }
+            visibleSeries.first().dataPoints.mapIndexed { i, p ->
+                LegendEntry(p.label, effectiveTheme.colors[i % effectiveTheme.colors.size])
+            }
+        }
+        val visibleForBounds = series.filter { !it.hidden && it.dataPoints.isNotEmpty() }
+        val categoryCount = if (visibleForBounds.isEmpty()) 0 else visibleForBounds.maxOf { it.dataPoints.size }
+        val maxValue = if (visibleForBounds.isEmpty()) 1.0 else when (effectiveTheme.barGrouping) {
+            BarGrouping.Grouped -> visibleForBounds.flatMap { it.dataPoints.map { p -> p.value } }.maxOrNull() ?: 1.0
+            BarGrouping.Stacked -> (0 until categoryCount).maxOf { i -> visibleForBounds.sumOf { s -> s.dataPoints.getOrNull(i)?.value ?: 0.0 } }
+        }.let { if (it <= 0.0) 1.0 else it }
+        val boundsTheme: ChartTheme = if (skipYAxis) {
+            object : ChartTheme by effectiveTheme { override val showYAxisLabels: Boolean get() = false }
+        } else effectiveTheme
+        val bounds = computeCartesianChartBounds(
+            canvasSize = canvasSize, density = density, theme = boundsTheme,
+            textMeasurer = textMeasurer, maxValue = maxValue
+        )
+        val rects = computeLegendItemRects(entries, bounds, effectiveTheme, textMeasurer, density)
+        legendItemRects.clear()
+        legendItemRects.addAll(rects.map { it.first to it.second.label })
+    }
+
+    val pointerInputModifier: Modifier = if (onDataPointClick != null || onLegendItemClick != null) {
+        Modifier.pointerInput(data.dataPoints, data.series, hiddenSeries) {
             detectTapGestures { tapOffset ->
-                val exact = barRects.firstOrNull { (rect, _) -> rect.contains(tapOffset) }?.second
-                val hit = exact ?: findNearestByX(
-                    elements = barRects.map { (rect, point) -> rect.center.x to point },
-                    targetX = tapOffset.x,
-                    tolerancePx = tapTolerancePx
-                )
-                hit?.let(onDataPointClick)
+                // Legend hit takes precedence over bar tap.
+                val legendHit = legendItemRects.firstOrNull { it.first.contains(tapOffset) }?.second
+                if (legendHit != null && onLegendItemClick != null) {
+                    onLegendItemClick(legendHit)
+                    return@detectTapGestures
+                }
+                if (onDataPointClick != null) {
+                    val exact = barRects.firstOrNull { (rect, _) -> rect.contains(tapOffset) }?.second
+                    val hit = exact ?: findNearestByX(
+                        elements = barRects.map { (rect, point) -> rect.center.x to point },
+                        targetX = tapOffset.x,
+                        tolerancePx = tapTolerancePx
+                    )
+                    hit?.let(onDataPointClick)
+                }
             }
         }
     } else Modifier
@@ -168,7 +222,7 @@ fun PrismBarChart(
     val scrollable = minBarWidthPx > 0f
 
     if (scrollable) {
-        val visibleSeries = resolveRenderSeries(data, theme.colors, emptySet())
+        val visibleSeries = resolveRenderSeries(data, theme.colors, hiddenSeries)
             .filter { !it.hidden && it.dataPoints.isNotEmpty() }
         val categoryCount = if (visibleSeries.isEmpty()) 0 else visibleSeries.maxOf { it.dataPoints.size }
         val maxValue = if (visibleSeries.isEmpty()) 1.0 else when (theme.barGrouping) {
@@ -266,7 +320,10 @@ fun PrismBarChart(
                                 // skipYAxis = true mirrors the draw() call below — required so that
                                 // computeBarLayout suppresses the Y-axis inset in bounds.left, matching
                                 // the renderer's boundsTheme override for this canvas.
-                                .onSizeChanged { recomputeBarRects(it.toSize(), drawTheme, skipYAxis = true) }
+                                .onSizeChanged {
+                                    recomputeBarRects(it.toSize(), drawTheme, skipYAxis = true)
+                                    recomputeLegendRects(it.toSize(), drawTheme, skipYAxis = true)
+                                }
                                 .then(pointerInputModifier)
                                 .then(scrubModifier)
                         ) {
@@ -276,6 +333,7 @@ fun PrismBarChart(
                                 textMeasurer = textMeasurer,
                                 animationProgress = animationProgress,
                                 selectedDataPoint = selectedDataPoint,
+                                hiddenSeries = hiddenSeries,
                                 scrubAnchorX = scrubbed?.anchor?.x,
                                 skipYAxis = true
                             )
@@ -296,7 +354,10 @@ fun PrismBarChart(
                 modifier = Modifier
                     .fillMaxSize()
                     // skipYAxis = false mirrors the draw() call below.
-                    .onSizeChanged { recomputeBarRects(it.toSize(), theme, skipYAxis = false) }
+                    .onSizeChanged {
+                        recomputeBarRects(it.toSize(), theme, skipYAxis = false)
+                        recomputeLegendRects(it.toSize(), theme, skipYAxis = false)
+                    }
                     .then(pointerInputModifier)
                     .then(scrubModifier)
             ) {
@@ -306,6 +367,7 @@ fun PrismBarChart(
                     textMeasurer = textMeasurer,
                     animationProgress = animationProgress,
                     selectedDataPoint = selectedDataPoint,
+                    hiddenSeries = hiddenSeries,
                     scrubAnchorX = scrubbed?.anchor?.x
                 )
             }
