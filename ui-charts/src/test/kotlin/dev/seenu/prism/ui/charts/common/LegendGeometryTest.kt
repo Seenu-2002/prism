@@ -10,7 +10,6 @@ import dev.seenu.prism.ui.charts.contract.LegendPosition
 import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,8 +20,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LegendGeometryTest {
-    @get:Rule
-    val rule = org.junit.rules.TestName()
 
     private val density = Density(1f)
     private fun measurer() = TextMeasurer(

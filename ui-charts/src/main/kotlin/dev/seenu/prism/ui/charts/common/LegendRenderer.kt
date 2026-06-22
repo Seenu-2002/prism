@@ -68,6 +68,7 @@ internal fun computeLegendItemRects(
                 val rowH = maxOf(swatch, label.size.height.toFloat())
                 if (index > 0 && cursorX + itemW > rightLimit) {
                     cursorX = startX
+                    // Wrap by actual row height (swatch or taller label), not just swatch, so tall labels don't overlap.
                     cursorY += rowH + rowGap
                 }
                 out += Rect(Offset(cursorX, cursorY), Size(itemW, rowH)) to entry
