@@ -158,6 +158,12 @@ interface ChartTheme {
      */
     val minBarWidth: Dp get() = 0.dp
 
+    /**
+     * Multi-series bar layout: [BarGrouping.Grouped] (side-by-side) or
+     * [BarGrouping.Stacked]. No effect on single-series data. Default: [BarGrouping.Grouped].
+     */
+    val barGrouping: BarGrouping get() = BarGrouping.Grouped
+
     // ── Pie / donut chart extras ──────────────────────────────────────────────
 
     /**

@@ -6,6 +6,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.seenu.prism.ui.charts.contract.BarGrouping
 import dev.seenu.prism.ui.charts.contract.ChartTheme
 
 /**
@@ -58,6 +59,7 @@ import dev.seenu.prism.ui.charts.contract.ChartTheme
  * @param minPointSpacing        Minimum spacing between consecutive line chart points; `0.dp` = proportional fill.
  * @param barCornerRadius        Rounded corner radius for bar tops.
  * @param minBarWidth            Minimum bar width; `0.dp` = auto-fill (proportional).
+ * @param barGrouping            Multi-series bar layout (Grouped or Stacked).
  * @param donutFraction          Donut hole fraction (0 = pie, 0.5 = half-radius hole).
  * @param sliceGapDegrees        Angular gap between pie slices.
  * @param showSelectionTooltip   Show a value tooltip above the selected element.
@@ -114,6 +116,7 @@ data class DefaultPrismChartTheme(
     override val minPointSpacing: Dp = 0.dp,
     override val barCornerRadius: Dp = 4.dp,
     override val minBarWidth: Dp = 12.dp,
+    override val barGrouping: BarGrouping = BarGrouping.Grouped,
     override val donutFraction: Float = 0f,
     override val sliceGapDegrees: Float = 1f,
     override val showSelectionTooltip: Boolean = true,
