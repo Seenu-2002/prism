@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performClick
 import dev.seenu.prism.ui.charts.common.LegendEntry
 import dev.seenu.prism.ui.charts.contract.LegendOrientation
 import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
+import io.kotest.matchers.shouldBe
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,8 +46,6 @@ class PrismChartLegendClickTest {
         rule.waitForIdle()
         rule.onNodeWithText("South").performClick()
         rule.waitForIdle()
-        assert(clicked == "South") {
-            "Expected clicked == \"South\", got: $clicked"
-        }
+        clicked shouldBe "South"
     }
 }
