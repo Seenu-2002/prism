@@ -140,6 +140,16 @@ interface ChartTheme {
     /** Opacity applied to a disabled (hidden) legend item's swatch and label. Default: `0.35f`. */
     val legendDisabledAlpha: Float get() = 0.35f
 
+    /** Flow direction of legend items, independent of [legendPosition]. Default: [LegendOrientation.Horizontal]. */
+    val legendOrientation: LegendOrientation get() = LegendOrientation.Horizontal
+
+    /**
+     * Maximum extent of the legend region along the axis perpendicular to the plot
+     * (height for Top/Bottom, width for Left/Right). The legend scrolls beyond this so it
+     * never starves the plot. Default: `160.dp`.
+     */
+    val legendMaxExtentDp: Dp get() = 160.dp
+
     // ── Line chart extras ─────────────────────────────────────────────────────
 
     /** Whether to fill the area under the line with a semi-transparent gradient. Default: `false`. */

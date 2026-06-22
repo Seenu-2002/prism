@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.seenu.prism.ui.charts.contract.BarGrouping
 import dev.seenu.prism.ui.charts.contract.ChartTheme
+import dev.seenu.prism.ui.charts.contract.LegendOrientation
 import dev.seenu.prism.ui.charts.contract.LegendPosition
 
 /**
@@ -57,6 +58,8 @@ import dev.seenu.prism.ui.charts.contract.LegendPosition
  * @param legendPosition Side of the plot on which the legend is drawn.
  * @param legendWidth Reserved band width for Left/Right legends.
  * @param legendDisabledAlpha    Opacity for a disabled (hidden) legend item's swatch and label.
+ * @param legendOrientation      Flow direction of legend items.
+ * @param legendMaxExtentDp      Max legend region extent before it scrolls.
  * @param showAreaFill           Whether to fill the area under the line.
  * @param areaFillAlpha          Alpha for the area fill.
  * @param smoothCurve            Draw smooth Catmull-Rom bezier curves on line charts.
@@ -117,6 +120,8 @@ data class DefaultPrismChartTheme(
     override val legendPosition: LegendPosition = LegendPosition.Bottom,
     override val legendWidth: Dp = 96.dp,
     override val legendDisabledAlpha: Float = 0.35f,
+    override val legendOrientation: LegendOrientation = LegendOrientation.Horizontal,
+    override val legendMaxExtentDp: Dp = 160.dp,
     override val showAreaFill: Boolean = false,
     override val areaFillAlpha: Float = 0.25f,
     override val smoothCurve: Boolean = false,
