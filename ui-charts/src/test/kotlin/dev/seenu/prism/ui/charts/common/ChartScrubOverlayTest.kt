@@ -9,7 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
+import com.android.resources.Density
 import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
 import org.junit.Rule
@@ -17,8 +19,19 @@ import org.junit.Test
 
 class ChartScrubOverlayTest {
 
+    // 1× density (MDPI, 160 dpi): 1 dp == 1 px, so a 400×300 dp Box == 400×300 px.
+    // canvasWidthPx = 400f therefore matches the rendered box exactly, making the
+    // float-above and edge-clamp behaviours visible in the golden images.
     @get:Rule
-    val paparazzi = Paparazzi()
+    val paparazzi = Paparazzi(
+        deviceConfig = DeviceConfig.NEXUS_5.copy(
+            screenWidth = 500,
+            screenHeight = 400,
+            xdpi = 160,
+            ydpi = 160,
+            density = Density.MEDIUM
+        )
+    )
 
     // The brief's `with(paparazzi) { 400f }` does not compile — Paparazzi is not a
     // Density receiver.  The Box is 400.dp wide and Paparazzi renders at 1x density by
