@@ -19,17 +19,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.ui.charts.bar.BarChartRenderer.draw
 import dev.seenu.prism.ui.charts.bar.BarChartRenderer.drawYAxisPanel
 import dev.seenu.prism.ui.charts.common.EmptyChart
+import dev.seenu.prism.ui.charts.common.computeCartesianChartBounds
+import dev.seenu.prism.ui.charts.common.findNearestByX
 import dev.seenu.prism.ui.charts.common.formatAxisValue
 import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
 import dev.seenu.prism.ui.charts.contract.ChartTheme
@@ -86,19 +92,61 @@ fun PrismBarChart(
     )
 
     // Final (non-animated) bar rects for hit testing.
+    // Populated both during the Canvas draw phase (for production rendering) and via
+    // onSizeChanged (for reliable layout-phase population, which enables Compose unit testing).
     val barRects = remember(data.dataPoints) { mutableListOf<Pair<Rect, DataPoint>>() }
+
+    val density = LocalDensity.current
+    val tapTolerancePx = with(density) { theme.tapHitToleranceDp.toPx() }
+
+    /**
+     * Re-computes [barRects] from [canvasSize] during the layout phase so that tap hit-testing
+     * works even before the Canvas draw callback runs (e.g. in Compose unit tests with Robolectric).
+     */
+    fun recomputeBarRects(canvasSize: Size, effectiveTheme: ChartTheme) {
+        if (canvasSize.width <= 0f || canvasSize.height <= 0f) return
+        val points = data.dataPoints
+        val maxValue = points.maxOf { it.value }.let { if (it <= 0.0) 1.0 else it }
+        val bounds = computeCartesianChartBounds(
+            canvasSize = canvasSize,
+            density = density,
+            theme = effectiveTheme,
+            textMeasurer = textMeasurer,
+            maxValue = maxValue,
+            hasLabels = points.isNotEmpty()
+        )
+        val minBarWidthPx = with(density) { effectiveTheme.minBarWidth.toPx() }
+        val (barWidth, barSpacing) = if (minBarWidthPx > 0f) {
+            minBarWidthPx to BarChartDefaults.DEFAULT_BAR_SPACING_DP.dp.let { with(density) { it.toPx() } }
+        } else {
+            val total = bounds.width * BarChartDefaults.SPACING_FRACTION
+            (bounds.width - total) / points.size to total / (points.size + 1)
+        }
+        barRects.clear()
+        points.forEachIndexed { index, point ->
+            val x = bounds.left + barSpacing + index * (barWidth + barSpacing)
+            val fullBarHeight = ((point.value / maxValue) * bounds.height).toFloat()
+            barRects += Rect(
+                offset = Offset(x, bounds.bottom - fullBarHeight),
+                size = Size(barWidth, fullBarHeight)
+            ) to point
+        }
+    }
 
     val pointerInputModifier: Modifier = if (onDataPointClick != null) {
         Modifier.pointerInput(data.dataPoints) {
             detectTapGestures { tapOffset ->
-                barRects
-                    .firstOrNull { (rect, _) -> rect.contains(tapOffset) }
-                    ?.let { (_, point) -> onDataPointClick(point) }
+                val exact = barRects.firstOrNull { (rect, _) -> rect.contains(tapOffset) }?.second
+                val hit = exact ?: findNearestByX(
+                    elements = barRects.map { (rect, point) -> rect.center.x to point },
+                    targetX = tapOffset.x,
+                    tolerancePx = tapTolerancePx
+                )
+                hit?.let(onDataPointClick)
             }
         }
     } else Modifier
 
-    val density = LocalDensity.current
     val scrollState = rememberScrollState()
     val minBarWidthPx = with(density) { theme.minBarWidth.toPx() }
     val scrollable = minBarWidthPx > 0f
@@ -188,6 +236,7 @@ fun PrismBarChart(
                         modifier = Modifier
                             .width(canvasWidth)
                             .fillMaxHeight()
+                            .onSizeChanged { recomputeBarRects(it.toSize(), drawTheme) }
                             .then(pointerInputModifier)
                     ) {
                         draw(
@@ -207,6 +256,7 @@ fun PrismBarChart(
         Canvas(
             modifier = modifier
                 .fillMaxSize()
+                .onSizeChanged { recomputeBarRects(it.toSize(), theme) }
                 .then(pointerInputModifier)
         ) {
             draw(
