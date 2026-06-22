@@ -53,6 +53,9 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  * - **Tooltip:** a floating label + value tooltip above the selected point when
  *   [ChartTheme.showSelectionTooltip] is `true`.
  * - **Legend:** optional row below the chart; enabled via [ChartTheme.showLegend].
+ * - **Multi-series:** when [ChartData.series] is non-empty, each series renders as its own
+ *   line in a distinct palette color with a per-series legend entry. With only
+ *   [ChartData.dataPoints], renders a single line (unchanged).
  * - **Scrollable mode:** when [ChartTheme.minPointSpacing] `> 0.dp`, the chart becomes
  *   horizontally scrollable with the Y-axis pinned on the left, ensuring points never
  *   appear closer than the specified distance. Stretches to fill when data is sparse.
@@ -66,7 +69,8 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  * tracking [selectedDataPoint] (e.g., with `remember { mutableStateOf<DataPoint?>(null) }`).
  *
  * ## Empty state
- * When [data.dataPoints] is empty, an [EmptyChart] placeholder is shown automatically.
+ * When [data.dataPoints] is empty and all [ChartData.series] are also empty, an [EmptyChart]
+ * placeholder is shown automatically.
  *
  * @param data              The [ChartData] to render. Each [DataPoint] becomes a point on the line.
  * @param modifier          [Modifier] for layout customization.
@@ -85,7 +89,7 @@ fun PrismLineChart(
     selectedDataPoint: DataPoint? = null,
     onDataPointClick: ((DataPoint) -> Unit)? = null
 ) {
-    if (data.dataPoints.isEmpty()) {
+    if (data.dataPoints.isEmpty() && data.series.all { it.dataPoints.isEmpty() }) {
         EmptyChart(modifier = modifier, theme = theme)
         return
     }
