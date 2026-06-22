@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
@@ -32,7 +34,9 @@ import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.ui.charts.bar.BarChartRenderer.draw
 import dev.seenu.prism.ui.charts.bar.BarChartRenderer.drawYAxisPanel
+import dev.seenu.prism.ui.charts.common.ChartScrubOverlay
 import dev.seenu.prism.ui.charts.common.EmptyChart
+import dev.seenu.prism.ui.charts.common.ScrubTarget
 import dev.seenu.prism.ui.charts.common.findNearestByX
 import dev.seenu.prism.ui.charts.common.formatAxisValue
 import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
@@ -57,6 +61,8 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  *   shrinking to the minimum bar size.
  * - **Pinch-to-zoom:** in scrollable mode, pinching with two fingers adjusts bar width
  *   between `[minBarWidth, minBarWidth × 8]`. Single-finger scroll is unaffected.
+ * - **Scrub tooltip:** long-press then drag shows a floating tooltip that snaps to the
+ *   nearest bar; controlled by [ChartTheme.scrubEnabled].
  *
  * ## Statelessness
  * The parent is responsible for tracking [selectedDataPoint].
@@ -128,6 +134,27 @@ fun PrismBarChart(
                 )
                 hit?.let(onDataPointClick)
             }
+        }
+    } else Modifier
+
+    var scrubbed by remember(data.dataPoints) { mutableStateOf<ScrubTarget?>(null) }
+
+    fun resolveScrub(x: Float): ScrubTarget? = findNearestByX(
+        elements = barRects.map { (rect, _) -> rect.center.x to rect },
+        targetX = x
+    )?.let { rect ->
+        val point = barRects.first { it.first == rect }.second
+        ScrubTarget(anchor = Offset(rect.center.x, rect.top), point = point)
+    }
+
+    val scrubModifier: Modifier = if (theme.scrubEnabled) {
+        Modifier.pointerInput(data.dataPoints) {
+            detectDragGesturesAfterLongPress(
+                onDragStart = { off -> scrubbed = resolveScrub(off.x) },
+                onDrag = { change, _ -> change.consume(); scrubbed = resolveScrub(change.position.x) },
+                onDragEnd = { scrubbed = null },
+                onDragCancel = { scrubbed = null }
+            )
         }
     } else Modifier
 
@@ -216,42 +243,64 @@ fun PrismBarChart(
                         .fillMaxSize()
                         .then(if (scrollEnabled) Modifier.horizontalScroll(scrollState) else Modifier)
                 ) {
-                    Canvas(
-                        modifier = Modifier
+                    Box(
+                        Modifier
                             .width(canvasWidth)
                             .fillMaxHeight()
-                            // skipYAxis = true mirrors the draw() call below — required so that
-                            // computeBarRects suppresses the Y-axis inset in bounds.left, matching
-                            // the renderer's boundsTheme override for this canvas.
-                            .onSizeChanged { recomputeBarRects(it.toSize(), drawTheme, skipYAxis = true) }
-                            .then(pointerInputModifier)
                     ) {
-                        draw(
-                            data = data,
-                            theme = drawTheme,
-                            textMeasurer = textMeasurer,
-                            animationProgress = animationProgress,
-                            selectedDataPoint = selectedDataPoint,
-                            skipYAxis = true
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                // skipYAxis = true mirrors the draw() call below — required so that
+                                // computeBarRects suppresses the Y-axis inset in bounds.left, matching
+                                // the renderer's boundsTheme override for this canvas.
+                                .onSizeChanged { recomputeBarRects(it.toSize(), drawTheme, skipYAxis = true) }
+                                .then(pointerInputModifier)
+                                .then(scrubModifier)
+                        ) {
+                            draw(
+                                data = data,
+                                theme = drawTheme,
+                                textMeasurer = textMeasurer,
+                                animationProgress = animationProgress,
+                                selectedDataPoint = selectedDataPoint,
+                                scrubAnchorX = scrubbed?.anchor?.x,
+                                skipYAxis = true
+                            )
+                        }
+                        ChartScrubOverlay(
+                            target = scrubbed,
+                            theme = theme,
+                            canvasWidthPx = with(density) { canvasWidth.toPx() }
                         )
                     }
                 }
             }
         }
     } else {
-        Canvas(
-            modifier = modifier
-                .fillMaxSize()
-                // skipYAxis = false mirrors the draw() call below.
-                .onSizeChanged { recomputeBarRects(it.toSize(), theme, skipYAxis = false) }
-                .then(pointerInputModifier)
-        ) {
-            draw(
-                data = data,
+        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+            val canvasWidthPx = constraints.maxWidth.toFloat()
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    // skipYAxis = false mirrors the draw() call below.
+                    .onSizeChanged { recomputeBarRects(it.toSize(), theme, skipYAxis = false) }
+                    .then(pointerInputModifier)
+                    .then(scrubModifier)
+            ) {
+                draw(
+                    data = data,
+                    theme = theme,
+                    textMeasurer = textMeasurer,
+                    animationProgress = animationProgress,
+                    selectedDataPoint = selectedDataPoint,
+                    scrubAnchorX = scrubbed?.anchor?.x
+                )
+            }
+            ChartScrubOverlay(
+                target = scrubbed,
                 theme = theme,
-                textMeasurer = textMeasurer,
-                animationProgress = animationProgress,
-                selectedDataPoint = selectedDataPoint
+                canvasWidthPx = canvasWidthPx
             )
         }
     }
