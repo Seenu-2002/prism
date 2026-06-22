@@ -12,14 +12,15 @@ import dev.seenu.prism.ui.charts.contract.ChartTheme
 import dev.seenu.prism.ui.charts.contract.LegendPosition
 
 /**
- * Associates a series name with its display color for legend rendering.
+ * A legend item: a series/category/slice [label], its [color], and whether it is [enabled]
+ * (disabled entries render dimmed). Consumed by `PrismChartLegend` and `legendEntriesFor`.
  *
- * @property label   The text label for the series.
+ * @property label   The text label for the series, category, or slice.
  * @property color   The fill color of the legend swatch.
  * @property enabled Whether this entry is currently active. Disabled entries are dimmed
  *                   by [ChartTheme.legendDisabledAlpha] to indicate a hidden series.
  */
-internal data class LegendEntry(val label: String, val color: Color, val enabled: Boolean = true)
+data class LegendEntry(val label: String, val color: Color, val enabled: Boolean = true)
 
 /**
  * Returns the swatch+label bounding box for each entry, positioned according to
