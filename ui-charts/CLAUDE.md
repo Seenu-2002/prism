@@ -306,6 +306,7 @@ Quick reference for the scrollable layout decision table:
 - Database queries or `:db-room` imports
 - Screen-level layouts (that's `:ui`)
 - Hard-coded colors or dimensions (all from `ChartTheme`)
+  > Exception: tooltip internal padding/gap and label font sizes in `common/TooltipRenderer.kt` (`drawSelectionTooltip`) and `common/ChartScrubOverlay.kt` are intentional literals kept consistent between the two tooltip renderers; tooltip colors and corner radius still come from `ChartTheme`.
 
 ## Module Conventions
 
