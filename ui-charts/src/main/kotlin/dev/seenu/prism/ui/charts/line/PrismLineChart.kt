@@ -101,13 +101,13 @@ fun PrismLineChart(
     )
 
     // Shared between gesture handler and draw block — both on the main thread.
-    val pointPositions = remember(data.dataPoints) { mutableListOf<Pair<Offset, DataPoint>>() }
+    val pointPositions = remember(data) { mutableListOf<Pair<Offset, DataPoint>>() }
 
     val density = LocalDensity.current
     val tapTolerancePx = with(density) { theme.tapHitToleranceDp.toPx() }
 
     val pointerInputModifier: Modifier = if (onDataPointClick != null) {
-        Modifier.pointerInput(data.dataPoints) {
+        Modifier.pointerInput(data) {
             detectTapGestures { tapOffset ->
                 val nearest = pointPositions.minByOrNull { (pos, _) ->
                     (pos - tapOffset).getDistance()
@@ -121,7 +121,7 @@ fun PrismLineChart(
         }
     } else Modifier
 
-    var scrubbed by remember(data.dataPoints) { mutableStateOf<ScrubTarget?>(null) }
+    var scrubbed by remember(data) { mutableStateOf<ScrubTarget?>(null) }
 
     fun resolveScrub(x: Float): ScrubTarget? = findNearestByX(
         elements = pointPositions.map { (offset, _) -> offset.x to offset },
@@ -132,7 +132,7 @@ fun PrismLineChart(
     }
 
     val scrubModifier: Modifier = if (theme.scrubEnabled) {
-        Modifier.pointerInput(data.dataPoints) {
+        Modifier.pointerInput(data) {
             detectDragGesturesAfterLongPress(
                 onDragStart = { off -> scrubbed = resolveScrub(off.x) },
                 onDrag = { change, _ -> change.consume(); scrubbed = resolveScrub(change.position.x) },
