@@ -73,7 +73,8 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  * The parent is responsible for tracking [selectedDataPoint].
  *
  * ## Empty state
- * When [data.dataPoints] is empty, an [EmptyChart] placeholder is shown.
+ * An [EmptyChart] placeholder is shown only when [data.dataPoints] is empty **and** every
+ * [data.series] entry also has empty dataPoints (i.e. the chart has no renderable data at all).
  *
  * @param data              The [ChartData] to render. Each [DataPoint] becomes one bar.
  * @param modifier          [Modifier] for layout customization.
@@ -167,19 +168,15 @@ fun PrismBarChart(
     val scrollable = minBarWidthPx > 0f
 
     if (scrollable) {
-        val categoryCount = run {
-            val s = resolveRenderSeries(data, theme.colors, emptySet()).filter { it.dataPoints.isNotEmpty() }
-            if (s.isEmpty()) 0 else s.maxOf { it.dataPoints.size }
-        }
-        val maxValue = run {
-            val s = resolveRenderSeries(data, theme.colors, emptySet()).filter { !it.hidden && it.dataPoints.isNotEmpty() }
-            if (s.isEmpty()) 1.0 else when (theme.barGrouping) {
-                BarGrouping.Grouped ->
-                    s.flatMap { it.dataPoints.map { p -> p.value } }.maxOrNull() ?: 1.0
-                BarGrouping.Stacked ->
-                    (0 until categoryCount).maxOf { i -> s.sumOf { r -> r.dataPoints.getOrNull(i)?.value ?: 0.0 } }
-            }.let { if (it <= 0.0) 1.0 else it }
-        }
+        val visibleSeries = resolveRenderSeries(data, theme.colors, emptySet())
+            .filter { !it.hidden && it.dataPoints.isNotEmpty() }
+        val categoryCount = if (visibleSeries.isEmpty()) 0 else visibleSeries.maxOf { it.dataPoints.size }
+        val maxValue = if (visibleSeries.isEmpty()) 1.0 else when (theme.barGrouping) {
+            BarGrouping.Grouped ->
+                visibleSeries.flatMap { it.dataPoints.map { p -> p.value } }.maxOrNull() ?: 1.0
+            BarGrouping.Stacked ->
+                (0 until categoryCount).maxOf { i -> visibleSeries.sumOf { r -> r.dataPoints.getOrNull(i)?.value ?: 0.0 } }
+        }.let { if (it <= 0.0) 1.0 else it }
 
         // zoomFactor is clamped to [1, 8]: can zoom in up to 8×, but never shrink below minBarWidth.
         var zoomFactor by remember { mutableStateOf(1f) }

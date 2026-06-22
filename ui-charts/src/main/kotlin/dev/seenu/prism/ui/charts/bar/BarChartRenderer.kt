@@ -150,6 +150,8 @@ internal object BarChartRenderer {
         }
 
         // 7. Selection highlight border (first matching slot)
+        // TODO(Phase 4): multi-series selection matches by label only, so it highlights/tooltips the
+        // first matching slot across series. Series-aware selection lands with the interactive legend.
         selectedDataPoint?.let { sel ->
             slots.firstOrNull { it.point.label == sel.label }?.let { slot ->
                 val tl = if (slot.roundedTop) CornerRadius(cornerRadiusPx) else CornerRadius.Zero
@@ -161,6 +163,8 @@ internal object BarChartRenderer {
         }
 
         // 8. Tooltip
+        // TODO(Phase 4): multi-series selection matches by label only, so it highlights/tooltips the
+        // first matching slot across series. Series-aware selection lands with the interactive legend.
         if (theme.showSelectionTooltip && selectedDataPoint != null) {
             slots.firstOrNull { it.point.label == selectedDataPoint.label }?.let { slot ->
                 drawSelectionTooltip(slot.point.label, formatAxisValue(slot.point.value), slot.rect.center.x, slot.rect.top, theme, textMeasurer)
