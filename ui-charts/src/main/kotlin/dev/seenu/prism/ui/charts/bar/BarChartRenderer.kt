@@ -79,8 +79,36 @@ internal object BarChartRenderer {
         // Resolve all series (including hidden ones for the legend); filter visible for drawing.
         val resolved = resolveRenderSeries(data, theme.colors, hiddenSeries)
         val visibleSeries = resolved.filter { !it.hidden && it.dataPoints.isNotEmpty() }
-        if (visibleSeries.isEmpty()) return
         val multiSeries = data.series.isNotEmpty()
+
+        // All series hidden (but data exists) — draw chrome + legend so the user can re-enable.
+        // This is distinct from genuinely empty data, which the composable routes to EmptyChart.
+        if (visibleSeries.isEmpty()) {
+            val fallbackMaxValue = 1.0
+            val boundsThemeAllHidden: ChartTheme = if (skipYAxis) {
+                object : ChartTheme by theme { override val showYAxisLabels: Boolean get() = false }
+            } else theme
+            val bounds = computeCartesianChartBounds(
+                canvasSize = size, theme = boundsThemeAllHidden, textMeasurer = textMeasurer,
+                maxValue = fallbackMaxValue, hasLabels = true
+            )
+            drawRect(color = theme.backgroundColor)
+            drawHorizontalGrid(bounds, theme, theme.yAxisTickCount)
+            if (skipYAxis) {
+                drawLine(theme.axisColor, Offset(bounds.left, bounds.bottom), Offset(bounds.right, bounds.bottom), strokeWidth = theme.strokeWidth.toPx())
+            } else drawAxes(bounds, theme)
+            if (theme.showYAxisLabels && !skipYAxis) drawYAxisLabels(bounds, 0.0, fallbackMaxValue, theme.yAxisTickCount, theme, textMeasurer)
+            if (theme.showLegend) {
+                val entries = if (multiSeries) {
+                    resolved.map { LegendEntry(it.name, it.color, enabled = !it.hidden) }
+                } else {
+                    // Single-series all-hidden: show a single dimmed entry.
+                    listOf(LegendEntry(data.label, resolved.firstOrNull()?.color ?: theme.colors.first(), enabled = false))
+                }
+                drawLegend(entries, bounds, theme, textMeasurer)
+            }
+            return
+        }
 
         // Y-axis max mirrors computeBarLayout (grouped: max value; stacked: max per-category sum).
         val categoryCount = visibleSeries.maxOf { it.dataPoints.size }

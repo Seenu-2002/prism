@@ -77,7 +77,46 @@ internal object LineChartRenderer {
         // Resolve all series (including hidden ones for the legend); filter visible for drawing.
         val resolved = resolveRenderSeries(data, theme.colors, hiddenSeries)
         val visibleSeries = resolved.filter { !it.hidden && it.dataPoints.isNotEmpty() }
-        if (visibleSeries.isEmpty()) return
+
+        // All series hidden (but data exists) — draw chrome + legend so the user can re-enable.
+        // This is distinct from genuinely empty data, which the composable routes to EmptyChart.
+        if (visibleSeries.isEmpty()) {
+            val fallbackMaxValue = 1.0
+            val boundsThemeAllHidden = if (skipYAxis) {
+                object : ChartTheme by theme { override val showYAxisLabels: Boolean get() = false }
+            } else theme
+            val bounds = computeCartesianChartBounds(
+                canvasSize = size,
+                theme = boundsThemeAllHidden,
+                textMeasurer = textMeasurer,
+                maxValue = fallbackMaxValue,
+                hasLabels = true
+            )
+            drawRect(color = theme.backgroundColor)
+            drawHorizontalGrid(bounds, theme, theme.yAxisTickCount)
+            if (skipYAxis) {
+                drawLine(
+                    color = theme.axisColor,
+                    start = Offset(bounds.left, bounds.bottom),
+                    end = Offset(bounds.right, bounds.bottom),
+                    strokeWidth = theme.strokeWidth.toPx()
+                )
+            } else {
+                drawAxes(bounds, theme)
+            }
+            if (theme.showYAxisLabels && !skipYAxis) {
+                drawYAxisLabels(bounds, 0.0, fallbackMaxValue, theme.yAxisTickCount, theme, textMeasurer)
+            }
+            if (theme.showLegend) {
+                val entries = if (data.series.isNotEmpty()) {
+                    resolved.map { LegendEntry(it.name, it.color, enabled = !it.hidden) }
+                } else {
+                    listOf(LegendEntry(data.label, resolved.first().color, enabled = false))
+                }
+                drawLegend(entries = entries, bounds = bounds, theme = theme, textMeasurer = textMeasurer)
+            }
+            return
+        }
 
         val allValues = visibleSeries.flatMap { s -> s.dataPoints.map { it.value } }
         val minValue = allValues.min()

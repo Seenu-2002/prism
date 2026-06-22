@@ -56,4 +56,22 @@ class PrismLineChartHiddenSeriesSnapshotTest {
             )
         }
     }
+
+    /**
+     * Golden: ALL series hidden — plot area shows axes + grid only (no lines), but BOTH legend
+     * entries ("North" and "South") remain visible and dimmed so the user can re-enable them.
+     * Verifies the dead-end fix: previously this rendered blank with no legend.
+     */
+    @Test
+    fun lineChart_allSeriesHidden_legendStillVisible() {
+        paparazzi.snapshot {
+            PrismLineChart(
+                data = multiSeries,
+                modifier = Modifier.size(500.dp, 350.dp),
+                theme = DefaultPrismChartTheme(showLegend = true, animationEnabled = false),
+                hiddenSeries = setOf("North", "South"),
+                onLegendItemClick = {}
+            )
+        }
+    }
 }
