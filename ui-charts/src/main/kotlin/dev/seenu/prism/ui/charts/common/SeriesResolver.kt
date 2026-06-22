@@ -40,6 +40,7 @@ internal fun resolveRenderSeries(
     colors: List<Color>,
     hiddenSeries: Set<String>,
 ): List<RenderSeries> {
+    require(colors.isNotEmpty()) { "colors must not be empty" }
     return if (data.series.isNotEmpty()) {
         data.series.mapIndexed { index, s ->
             RenderSeries(

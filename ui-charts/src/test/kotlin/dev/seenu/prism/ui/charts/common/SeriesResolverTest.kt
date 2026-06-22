@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.core.model.DataSeries
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -53,5 +54,16 @@ class SeriesResolverTest {
         val result = resolveRenderSeries(data, colors, setOf("B"))
         result.map { it.name } shouldBe listOf("A", "B")
         result.map { it.hidden } shouldBe listOf(false, true)
+    }
+
+    @Test
+    fun emptyColors_throws() {
+        shouldThrow<IllegalArgumentException> {
+            resolveRenderSeries(
+                ChartData(label = "X", dataPoints = listOf(DataPoint("a", 1.0))),
+                colors = emptyList(),
+                hiddenSeries = emptySet()
+            )
+        }
     }
 }
