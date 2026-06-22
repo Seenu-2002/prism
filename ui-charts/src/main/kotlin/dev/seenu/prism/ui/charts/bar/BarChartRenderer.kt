@@ -33,6 +33,7 @@ import dev.seenu.prism.ui.charts.contract.ChartTheme
  * Drawing order:
  * 1. Background
  * 2. Horizontal grid lines
+ * 2b. Scrub crosshair (optional, when [scrubAnchorX] is non-null and [ChartTheme.showScrubCrosshair])
  * 3. Bars (animated height) — drawn before axes so the X-axis renders on top
  * 4. Axes — X-axis (and Y-axis unless [skipYAxis] is true)
  * 5. Y-axis labels
@@ -67,6 +68,7 @@ internal object BarChartRenderer {
         textMeasurer: TextMeasurer,
         animationProgress: Float,
         selectedDataPoint: DataPoint?,
+        scrubAnchorX: Float? = null,
         skipYAxis: Boolean = false
     ) {
         val points = data.dataPoints
@@ -113,6 +115,16 @@ internal object BarChartRenderer {
 
         // 2. Grid
         drawHorizontalGrid(bounds, theme, theme.yAxisTickCount)
+
+        // 2b. Scrub crosshair (behind bars)
+        if (scrubAnchorX != null && theme.showScrubCrosshair) {
+            drawLine(
+                color = theme.crosshairColor,
+                start = Offset(scrubAnchorX, bounds.top),
+                end = Offset(scrubAnchorX, bounds.bottom),
+                strokeWidth = theme.strokeWidth.toPx()
+            )
+        }
 
         // 3. Bars — drawn BEFORE axes so the X-axis baseline renders on top of bar bottoms
         localBarRects.forEachIndexed { index, (rect, point) ->

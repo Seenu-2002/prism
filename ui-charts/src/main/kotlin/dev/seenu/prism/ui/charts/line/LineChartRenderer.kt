@@ -32,6 +32,7 @@ import dev.seenu.prism.ui.charts.contract.ChartTheme
  * Drawing order:
  * 1. Background rect
  * 2. Horizontal grid lines
+ * 2b. Scrub crosshair (optional, when [scrubAnchorX] is non-null and [ChartTheme.showScrubCrosshair])
  * 3. Axis lines (X-axis only when [draw] `skipYAxis = true`)
  * 4. Y-axis labels (skipped when `skipYAxis = true`)
  * 5. X-axis labels
@@ -64,6 +65,7 @@ internal object LineChartRenderer {
         animationProgress: Float,
         selectedDataPoint: DataPoint?,
         pointPositions: MutableList<Pair<Offset, DataPoint>>,
+        scrubAnchorX: Float? = null,
         skipYAxis: Boolean = false
     ) {
         pointPositions.clear()
@@ -93,6 +95,16 @@ internal object LineChartRenderer {
 
         // 2. Grid
         drawHorizontalGrid(bounds, theme, theme.yAxisTickCount)
+
+        // 2b. Scrub crosshair (behind data elements)
+        if (scrubAnchorX != null && theme.showScrubCrosshair) {
+            drawLine(
+                color = theme.crosshairColor,
+                start = Offset(scrubAnchorX, bounds.top),
+                end = Offset(scrubAnchorX, bounds.bottom),
+                strokeWidth = theme.strokeWidth.toPx()
+            )
+        }
 
         // 3. Axes — X-axis only when skipYAxis = true
         if (skipYAxis) {
