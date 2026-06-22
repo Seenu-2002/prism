@@ -68,8 +68,8 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  * @param selectedDataPoint The currently selected [DataPoint], or `null`. Pass the value
  *                          returned by [onDataPointClick] to keep the highlight in sync.
  * @param onDataPointClick  Callback invoked when the user taps near a data point.
- *                          The nearest point within [LineChartDefaults.POINT_HIT_TOLERANCE_PX]
- *                          pixels is passed. `null` disables tap detection.
+ *                          The nearest point within [ChartTheme.tapHitToleranceDp]
+ *                          is passed. `null` disables tap detection.
  */
 @Composable
 fun PrismLineChart(
@@ -93,6 +93,9 @@ fun PrismLineChart(
     // Shared between gesture handler and draw block — both on the main thread.
     val pointPositions = remember(data.dataPoints) { mutableListOf<Pair<Offset, DataPoint>>() }
 
+    val density = LocalDensity.current
+    val tapTolerancePx = with(density) { theme.tapHitToleranceDp.toPx() }
+
     val pointerInputModifier: Modifier = if (onDataPointClick != null) {
         Modifier.pointerInput(data.dataPoints) {
             detectTapGestures { tapOffset ->
@@ -100,15 +103,13 @@ fun PrismLineChart(
                     (pos - tapOffset).getDistance()
                 }
                 if (nearest != null &&
-                    (nearest.first - tapOffset).getDistance() <= LineChartDefaults.POINT_HIT_TOLERANCE_PX
+                    (nearest.first - tapOffset).getDistance() <= tapTolerancePx
                 ) {
                     onDataPointClick(nearest.second)
                 }
             }
         }
     } else Modifier
-
-    val density = LocalDensity.current
     val minPointSpacingPx = with(density) { theme.minPointSpacing.toPx() }
     val scrollable = minPointSpacingPx > 0f && data.dataPoints.size > 1
 
