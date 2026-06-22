@@ -58,6 +58,8 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  *   appear closer than the specified distance. Stretches to fill when data is sparse.
  * - **Pinch-to-zoom:** in scrollable mode, pinching with two fingers adjusts point spacing
  *   between `[minPointSpacing, minPointSpacing × 8]`. Single-finger scroll is unaffected.
+ * - **Scrub tooltip:** long-press then drag shows a floating tooltip that snaps to the nearest point;
+ *   controlled by [ChartTheme.scrubEnabled].
  *
  * ## Statelessness
  * This composable owns no business state. The parent is responsible for
