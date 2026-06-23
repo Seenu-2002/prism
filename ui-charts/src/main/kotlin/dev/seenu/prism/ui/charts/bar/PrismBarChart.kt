@@ -9,10 +9,14 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,16 +40,16 @@ import dev.seenu.prism.ui.charts.bar.BarChartRenderer.draw
 import dev.seenu.prism.ui.charts.bar.BarChartRenderer.drawYAxisPanel
 import dev.seenu.prism.ui.charts.common.ChartScrubOverlay
 import dev.seenu.prism.ui.charts.common.EmptyChart
-import dev.seenu.prism.ui.charts.common.LegendEntry
 import dev.seenu.prism.ui.charts.common.ScrubTarget
-import dev.seenu.prism.ui.charts.common.computeCartesianChartBounds
-import dev.seenu.prism.ui.charts.common.computeLegendItemRects
 import dev.seenu.prism.ui.charts.common.findNearestByX
 import dev.seenu.prism.ui.charts.common.formatAxisValue
 import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
 import dev.seenu.prism.ui.charts.common.resolveRenderSeries
 import dev.seenu.prism.ui.charts.contract.BarGrouping
 import dev.seenu.prism.ui.charts.contract.ChartTheme
+import dev.seenu.prism.ui.charts.contract.LegendPosition
+import dev.seenu.prism.ui.charts.legend.PrismChartLegend
+import dev.seenu.prism.ui.charts.legend.legendEntriesFor
 import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
 
 /**
@@ -59,7 +63,9 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  * - **Selection highlight:** the selected bar receives a white border ring.
  * - **Tooltip:** a floating label + value tooltip appears above the selected bar
  *   when [ChartTheme.showSelectionTooltip] is `true`.
- * - **Legend:** optional row of all category labels; enabled via [ChartTheme.showLegend].
+ * - **Legend:** when [ChartTheme.showLegend] is `true`, a scrollable [PrismChartLegend] is drawn
+ *   **outside** the plot area, positioned per [ChartTheme.legendPosition] and flowing per
+ *   [ChartTheme.legendOrientation]. Legend tap fires [onLegendItemClick].
  * - **Scrollable mode:** when [ChartTheme.minBarWidth] `> 0.dp`, bars use a fixed width and
  *   the chart becomes horizontally scrollable with the Y-axis pinned on the left.
  *   When bar count is low, the chart stretches to fill the available width rather than
@@ -72,7 +78,7 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  *   bars per [ChartTheme.barGrouping], each series in a distinct color with a per-series legend.
  *   With only [ChartData.dataPoints], renders one per-category bar (unchanged).
  * - **Interactive legend:** pass [hiddenSeries] + [onLegendItemClick] to toggle series
- *   visibility; tapping a legend item fires [onLegendItemClick] before the bar tap.
+ *   visibility; tapping a [PrismChartLegend] item fires [onLegendItemClick] with the series name.
  *
  * ## Statelessness
  * The parent is responsible for tracking [selectedDataPoint].
@@ -89,9 +95,8 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  * @param hiddenSeries        Set of series names that should be excluded from the plotted data.
  *                            Hidden series still appear in the legend, dimmed by
  *                            [ChartTheme.legendDisabledAlpha]. Hoisted — the parent manages state.
- * @param onLegendItemClick   Callback fired when the user taps a legend item. Receives the series
- *                            name. Legend tap takes precedence over bar tap. `null` disables
- *                            legend tap detection.
+ * @param onLegendItemClick   Callback fired when the user taps a [PrismChartLegend] item.
+ *                            Receives the series name. `null` disables legend tap detection.
  */
 @Composable
 fun PrismBarChart(
@@ -122,8 +127,11 @@ fun PrismBarChart(
     val density = LocalDensity.current
     val tapTolerancePx = with(density) { theme.tapHitToleranceDp.toPx() }
 
-    // Legend hit-test rects: populated via onSizeChanged when onLegendItemClick is non-null.
-    val legendItemRects = remember(data, hiddenSeries) { mutableListOf<Pair<Rect, String>>() }
+    // The Compose legend (below) renders the legend outside the plot. Tell the Canvas to skip its
+    // own canvas legend + bounds reserve so the plot fills its cell.
+    val plotTheme: ChartTheme = if (theme.showLegend) {
+        object : ChartTheme by theme { override val showLegend: Boolean get() = false }
+    } else theme
 
     /**
      * Populates [barRects] with hit-test geometry during the layout phase so that tap
@@ -144,54 +152,16 @@ fun PrismBarChart(
         barRects.addAll(rects)
     }
 
-    fun recomputeLegendRects(canvasSize: Size, effectiveTheme: ChartTheme, skipYAxis: Boolean) {
-        if (!effectiveTheme.showLegend || onLegendItemClick == null) { legendItemRects.clear(); return }
-        val series = resolveRenderSeries(data, effectiveTheme.colors, hiddenSeries)
-        val entries = if (data.series.isNotEmpty()) {
-            series.map { LegendEntry(it.name, it.color, enabled = !it.hidden) }
-        } else {
-            val visibleSeries = series.filter { !it.hidden && it.dataPoints.isNotEmpty() }
-            if (visibleSeries.isEmpty()) { legendItemRects.clear(); return }
-            visibleSeries.first().dataPoints.mapIndexed { i, p ->
-                LegendEntry(p.label, effectiveTheme.colors[i % effectiveTheme.colors.size])
-            }
-        }
-        val visibleForBounds = series.filter { !it.hidden && it.dataPoints.isNotEmpty() }
-        val categoryCount = if (visibleForBounds.isEmpty()) 0 else visibleForBounds.maxOf { it.dataPoints.size }
-        val maxValue = if (visibleForBounds.isEmpty()) 1.0 else when (effectiveTheme.barGrouping) {
-            BarGrouping.Grouped -> visibleForBounds.flatMap { it.dataPoints.map { p -> p.value } }.maxOrNull() ?: 1.0
-            BarGrouping.Stacked -> (0 until categoryCount).maxOf { i -> visibleForBounds.sumOf { s -> s.dataPoints.getOrNull(i)?.value ?: 0.0 } }
-        }.let { if (it <= 0.0) 1.0 else it }
-        val boundsTheme: ChartTheme = if (skipYAxis) {
-            object : ChartTheme by effectiveTheme { override val showYAxisLabels: Boolean get() = false }
-        } else effectiveTheme
-        val bounds = computeCartesianChartBounds(
-            canvasSize = canvasSize, density = density, theme = boundsTheme,
-            textMeasurer = textMeasurer, maxValue = maxValue
-        )
-        val rects = computeLegendItemRects(entries, bounds, effectiveTheme, textMeasurer, density)
-        legendItemRects.clear()
-        legendItemRects.addAll(rects.map { it.first to it.second.label })
-    }
-
-    val pointerInputModifier: Modifier = if (onDataPointClick != null || onLegendItemClick != null) {
+    val pointerInputModifier: Modifier = if (onDataPointClick != null) {
         Modifier.pointerInput(data.dataPoints, data.series, hiddenSeries) {
             detectTapGestures { tapOffset ->
-                // Legend hit takes precedence over bar tap.
-                val legendHit = legendItemRects.firstOrNull { it.first.contains(tapOffset) }?.second
-                if (legendHit != null && onLegendItemClick != null) {
-                    onLegendItemClick(legendHit)
-                    return@detectTapGestures
-                }
-                if (onDataPointClick != null) {
-                    val exact = barRects.firstOrNull { (rect, _) -> rect.contains(tapOffset) }?.second
-                    val hit = exact ?: findNearestByX(
-                        elements = barRects.map { (rect, point) -> rect.center.x to point },
-                        targetX = tapOffset.x,
-                        tolerancePx = tapTolerancePx
-                    )
-                    hit?.let(onDataPointClick)
-                }
+                val exact = barRects.firstOrNull { (rect, _) -> rect.contains(tapOffset) }?.second
+                val hit = exact ?: findNearestByX(
+                    elements = barRects.map { (rect, point) -> rect.center.x to point },
+                    targetX = tapOffset.x,
+                    tolerancePx = tapTolerancePx
+                )
+                hit?.let(onDataPointClick)
             }
         }
     } else Modifier
@@ -217,165 +187,207 @@ fun PrismBarChart(
         }
     } else Modifier
 
-    val scrollState = rememberScrollState()
     val minBarWidthPx = with(density) { theme.minBarWidth.toPx() }
     val scrollable = minBarWidthPx > 0f
 
-    if (scrollable) {
-        val visibleSeries = resolveRenderSeries(data, theme.colors, hiddenSeries)
-            .filter { !it.hidden && it.dataPoints.isNotEmpty() }
-        val categoryCount = if (visibleSeries.isEmpty()) 0 else visibleSeries.maxOf { it.dataPoints.size }
-        val maxValue = if (visibleSeries.isEmpty()) 1.0 else when (theme.barGrouping) {
-            BarGrouping.Grouped ->
-                visibleSeries.flatMap { it.dataPoints.map { p -> p.value } }.maxOrNull() ?: 1.0
-            BarGrouping.Stacked ->
-                (0 until categoryCount).maxOf { i -> visibleSeries.sumOf { r -> r.dataPoints.getOrNull(i)?.value ?: 0.0 } }
-        }.let { if (it <= 0.0) 1.0 else it }
+    // Extract the plot content into a lambda; the outer modifier now belongs to the
+    // Column/Row legend wrapper (or the plain Box when showLegend = false).
+    val plot: @Composable () -> Unit = {
+        if (scrollable) {
+            val scrollState = rememberScrollState()
 
-        // zoomFactor is clamped to [1, 8]: can zoom in up to 8×, but never shrink below minBarWidth.
-        var zoomFactor by remember { mutableStateOf(1f) }
+            val visibleSeries = resolveRenderSeries(data, plotTheme.colors, hiddenSeries)
+                .filter { !it.hidden && it.dataPoints.isNotEmpty() }
+            val categoryCount = if (visibleSeries.isEmpty()) 0 else visibleSeries.maxOf { it.dataPoints.size }
+            val maxValue = if (visibleSeries.isEmpty()) 1.0 else when (plotTheme.barGrouping) {
+                BarGrouping.Grouped ->
+                    visibleSeries.flatMap { it.dataPoints.map { p -> p.value } }.maxOrNull() ?: 1.0
+                BarGrouping.Stacked ->
+                    (0 until categoryCount).maxOf { i -> visibleSeries.sumOf { r -> r.dataPoints.getOrNull(i)?.value ?: 0.0 } }
+            }.let { if (it <= 0.0) 1.0 else it }
 
-        // Two-finger pinch handled here; single-finger scroll handled by horizontalScroll below.
-        // Consuming 2-finger events prevents horizontalScroll from interpreting them as drags.
-        val pinchZoomModifier = Modifier.pointerInput(Unit) {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
-                do {
-                    val event = awaitPointerEvent()
-                    if (event.changes.size >= 2) {
-                        val zoom = event.calculateZoom()
-                        if (zoom != 1f) {
-                            zoomFactor = (zoomFactor * zoom).coerceIn(1f, 8f)
-                            event.changes.forEach { it.consume() }
+            // zoomFactor is clamped to [1, 8]: can zoom in up to 8×, but never shrink below minBarWidth.
+            var zoomFactor by remember { mutableStateOf(1f) }
+
+            // Two-finger pinch handled here; single-finger scroll handled by horizontalScroll below.
+            // Consuming 2-finger events prevents horizontalScroll from interpreting them as drags.
+            val pinchZoomModifier = Modifier.pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        if (event.changes.size >= 2) {
+                            val zoom = event.calculateZoom()
+                            if (zoom != 1f) {
+                                zoomFactor = (zoomFactor * zoom).coerceIn(1f, 8f)
+                                event.changes.forEach { it.consume() }
+                            }
                         }
-                    }
-                } while (event.changes.any { it.pressed })
+                    } while (event.changes.any { it.pressed })
+                }
             }
-        }
 
-        val effectiveBarWidthPx = minBarWidthPx * zoomFactor
+            val effectiveBarWidthPx = minBarWidthPx * zoomFactor
 
-        // Pass zoom-adjusted bar width to the renderer via a theme override.
-        val scaledTheme: ChartTheme = object : ChartTheme by theme {
-            override val minBarWidth: Dp get() = with(density) { effectiveBarWidthPx.toDp() }
-        }
+            // Pass zoom-adjusted bar width to the renderer via a theme override.
+            val scaledTheme: ChartTheme = object : ChartTheme by plotTheme {
+                override val minBarWidth: Dp get() = with(density) { effectiveBarWidthPx.toDp() }
+            }
 
-        // Y-axis panel width — mirrors computeCartesianChartBounds left inset
-        val yAxisWidthDp: Dp = with(density) {
-            val sample = textMeasurer.measure(formatAxisValue(maxValue), theme.axisLabelStyle)
-            (theme.chartPadding.toPx() + sample.size.width + theme.axisLabelGap.toPx()).toDp()
-        }
+            // Y-axis panel width — mirrors computeCartesianChartBounds left inset
+            val yAxisWidthDp: Dp = with(density) {
+                val sample = textMeasurer.measure(formatAxisValue(maxValue), plotTheme.axisLabelStyle)
+                (plotTheme.chartPadding.toPx() + sample.size.width + plotTheme.axisLabelGap.toPx()).toDp()
+            }
 
-        val barSpacingPx = with(density) { BarChartDefaults.DEFAULT_BAR_SPACING_DP.dp.toPx() }
-        val contentWidthDp: Dp = with(density) {
-            (theme.chartPadding.toPx() + categoryCount * effectiveBarWidthPx + (categoryCount + 1) * barSpacingPx).toDp()
-        }
+            val barSpacingPx = with(density) { BarChartDefaults.DEFAULT_BAR_SPACING_DP.dp.toPx() }
+            val contentWidthDp: Dp = with(density) {
+                (plotTheme.chartPadding.toPx() + categoryCount * effectiveBarWidthPx + (categoryCount + 1) * barSpacingPx).toDp()
+            }
 
-        Row(
-            modifier = modifier
-                .fillMaxSize()
-                .then(pinchZoomModifier)
-        ) {
-            // Fixed Y-axis panel
-            Canvas(
+            Row(
                 modifier = Modifier
-                    .width(yAxisWidthDp)
-                    .fillMaxHeight()
+                    .fillMaxSize()
+                    .then(pinchZoomModifier)
             ) {
-                drawYAxisPanel(
-                    minValue = 0.0,
-                    maxValue = maxValue,
-                    theme = theme,
-                    textMeasurer = textMeasurer
-                )
-            }
-
-            // Scrollable bar canvas — spreads bars proportionally when content is narrow,
-            // scrolls with fixed bar width when content overflows.
-            BoxWithConstraints(Modifier.weight(1f)) {
-                val availableWidth = maxWidth
-                val canvasWidth = maxOf(contentWidthDp, availableWidth)
-                val scrollEnabled = contentWidthDp > availableWidth
-
-                // When bars fit without scrolling, override minBarWidth = 0 so the renderer
-                // distributes bars proportionally across the full available width.
-                // When scrolling, use the zoom-adjusted fixed bar width.
-                val drawTheme: ChartTheme = if (scrollEnabled) scaledTheme else {
-                    object : ChartTheme by theme { override val minBarWidth: Dp get() = 0.dp }
+                // Fixed Y-axis panel
+                Canvas(
+                    modifier = Modifier
+                        .width(yAxisWidthDp)
+                        .fillMaxHeight()
+                ) {
+                    drawYAxisPanel(
+                        minValue = 0.0,
+                        maxValue = maxValue,
+                        theme = plotTheme,
+                        textMeasurer = textMeasurer
+                    )
                 }
 
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .then(if (scrollEnabled) Modifier.horizontalScroll(scrollState) else Modifier)
-                ) {
+                // Scrollable bar canvas — spreads bars proportionally when content is narrow,
+                // scrolls with fixed bar width when content overflows.
+                BoxWithConstraints(Modifier.weight(1f)) {
+                    val availableWidth = maxWidth
+                    val canvasWidth = maxOf(contentWidthDp, availableWidth)
+                    val scrollEnabled = contentWidthDp > availableWidth
+
+                    // When bars fit without scrolling, override minBarWidth = 0 so the renderer
+                    // distributes bars proportionally across the full available width.
+                    // When scrolling, use the zoom-adjusted fixed bar width.
+                    val drawTheme: ChartTheme = if (scrollEnabled) scaledTheme else {
+                        object : ChartTheme by plotTheme { override val minBarWidth: Dp get() = 0.dp }
+                    }
+
                     Box(
                         Modifier
-                            .width(canvasWidth)
-                            .fillMaxHeight()
+                            .fillMaxSize()
+                            .then(if (scrollEnabled) Modifier.horizontalScroll(scrollState) else Modifier)
                     ) {
-                        Canvas(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                // skipYAxis = true mirrors the draw() call below — required so that
-                                // computeBarLayout suppresses the Y-axis inset in bounds.left, matching
-                                // the renderer's boundsTheme override for this canvas.
-                                .onSizeChanged {
-                                    recomputeBarRects(it.toSize(), drawTheme, skipYAxis = true)
-                                    recomputeLegendRects(it.toSize(), drawTheme, skipYAxis = true)
-                                }
-                                .then(pointerInputModifier)
-                                .then(scrubModifier)
+                        Box(
+                            Modifier
+                                .width(canvasWidth)
+                                .fillMaxHeight()
                         ) {
-                            draw(
-                                data = data,
-                                theme = drawTheme,
-                                textMeasurer = textMeasurer,
-                                animationProgress = animationProgress,
-                                selectedDataPoint = selectedDataPoint,
-                                hiddenSeries = hiddenSeries,
-                                scrubAnchorX = scrubbed?.anchor?.x,
-                                skipYAxis = true
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    // skipYAxis = true mirrors the draw() call below — required so that
+                                    // computeBarLayout suppresses the Y-axis inset in bounds.left, matching
+                                    // the renderer's boundsTheme override for this canvas.
+                                    .onSizeChanged {
+                                        recomputeBarRects(it.toSize(), drawTheme, skipYAxis = true)
+                                    }
+                                    .then(pointerInputModifier)
+                                    .then(scrubModifier)
+                            ) {
+                                draw(
+                                    data = data,
+                                    theme = drawTheme,
+                                    textMeasurer = textMeasurer,
+                                    animationProgress = animationProgress,
+                                    selectedDataPoint = selectedDataPoint,
+                                    hiddenSeries = hiddenSeries,
+                                    scrubAnchorX = scrubbed?.anchor?.x,
+                                    skipYAxis = true
+                                )
+                            }
+                            ChartScrubOverlay(
+                                target = scrubbed,
+                                theme = theme,
+                                canvasWidthPx = with(density) { canvasWidth.toPx() }
                             )
                         }
-                        ChartScrubOverlay(
-                            target = scrubbed,
-                            theme = theme,
-                            canvasWidthPx = with(density) { canvasWidth.toPx() }
-                        )
                     }
                 }
+            }
+        } else {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val canvasWidthPx = constraints.maxWidth.toFloat()
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // skipYAxis = false mirrors the draw() call below.
+                        .onSizeChanged {
+                            recomputeBarRects(it.toSize(), plotTheme, skipYAxis = false)
+                        }
+                        .then(pointerInputModifier)
+                        .then(scrubModifier)
+                ) {
+                    draw(
+                        data = data,
+                        theme = plotTheme,
+                        textMeasurer = textMeasurer,
+                        animationProgress = animationProgress,
+                        selectedDataPoint = selectedDataPoint,
+                        hiddenSeries = hiddenSeries,
+                        scrubAnchorX = scrubbed?.anchor?.x
+                    )
+                }
+                ChartScrubOverlay(
+                    target = scrubbed,
+                    theme = theme,
+                    canvasWidthPx = canvasWidthPx
+                )
+            }
+        }
+    }
+
+    if (theme.showLegend) {
+        val entries = legendEntriesFor(data, theme, hiddenSeries)
+        val legend: @Composable () -> Unit = {
+            PrismChartLegend(
+                entries = entries,
+                orientation = theme.legendOrientation,
+                theme = theme,
+                onItemClick = onLegendItemClick,
+                modifier = legendCellModifier(theme.legendPosition, theme.legendMaxExtentDp),
+            )
+        }
+        when (theme.legendPosition) {
+            LegendPosition.Bottom -> Column(modifier) {
+                Box(Modifier.weight(1f).fillMaxWidth()) { plot() }
+                legend()
+            }
+            LegendPosition.Top -> Column(modifier) {
+                legend()
+                Box(Modifier.weight(1f).fillMaxWidth()) { plot() }
+            }
+            LegendPosition.Right -> Row(modifier) {
+                Box(Modifier.weight(1f).fillMaxHeight()) { plot() }
+                legend()
+            }
+            LegendPosition.Left -> Row(modifier) {
+                legend()
+                Box(Modifier.weight(1f).fillMaxHeight()) { plot() }
             }
         }
     } else {
-        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-            val canvasWidthPx = constraints.maxWidth.toFloat()
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    // skipYAxis = false mirrors the draw() call below.
-                    .onSizeChanged {
-                        recomputeBarRects(it.toSize(), theme, skipYAxis = false)
-                        recomputeLegendRects(it.toSize(), theme, skipYAxis = false)
-                    }
-                    .then(pointerInputModifier)
-                    .then(scrubModifier)
-            ) {
-                draw(
-                    data = data,
-                    theme = theme,
-                    textMeasurer = textMeasurer,
-                    animationProgress = animationProgress,
-                    selectedDataPoint = selectedDataPoint,
-                    hiddenSeries = hiddenSeries,
-                    scrubAnchorX = scrubbed?.anchor?.x
-                )
-            }
-            ChartScrubOverlay(
-                target = scrubbed,
-                theme = theme,
-                canvasWidthPx = canvasWidthPx
-            )
-        }
+        Box(modifier.fillMaxSize()) { plot() }
     }
+}
+
+@Composable
+private fun legendCellModifier(position: LegendPosition, maxExtent: Dp): Modifier = when (position) {
+    LegendPosition.Top, LegendPosition.Bottom -> Modifier.fillMaxWidth().heightIn(max = maxExtent)
+    LegendPosition.Left, LegendPosition.Right -> Modifier.fillMaxHeight().widthIn(max = maxExtent)
 }
