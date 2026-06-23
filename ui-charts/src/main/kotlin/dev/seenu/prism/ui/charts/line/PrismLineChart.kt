@@ -9,14 +9,11 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,8 +36,7 @@ import dev.seenu.prism.ui.charts.common.findNearestByX
 import dev.seenu.prism.ui.charts.common.formatAxisValue
 import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
 import dev.seenu.prism.ui.charts.contract.ChartTheme
-import dev.seenu.prism.ui.charts.contract.LegendPosition
-import dev.seenu.prism.ui.charts.legend.PrismChartLegend
+import dev.seenu.prism.ui.charts.legend.ChartWithLegend
 import dev.seenu.prism.ui.charts.legend.legendEntriesFor
 import dev.seenu.prism.ui.charts.line.LineChartRenderer.draw
 import dev.seenu.prism.ui.charts.line.LineChartRenderer.drawYAxisPanel
@@ -304,46 +300,10 @@ fun PrismLineChart(
         }
     }
 
-    if (theme.showLegend) {
-        val entries = if (data.series.isNotEmpty()) {
-            legendEntriesFor(data, theme, hiddenSeries)
-        } else {
-            listOf(LegendEntry(data.label, theme.colors[0]))
-        }
-        val legend: @Composable () -> Unit = {
-            PrismChartLegend(
-                entries = entries,
-                orientation = theme.legendOrientation,
-                theme = theme,
-                onItemClick = onLegendItemClick,
-                modifier = legendCellModifier(theme.legendPosition, theme.legendMaxExtentDp),
-            )
-        }
-        when (theme.legendPosition) {
-            LegendPosition.Bottom -> Column(modifier) {
-                Box(Modifier.weight(1f).fillMaxWidth()) { plot() }
-                legend()
-            }
-            LegendPosition.Top -> Column(modifier) {
-                legend()
-                Box(Modifier.weight(1f).fillMaxWidth()) { plot() }
-            }
-            LegendPosition.Right -> Row(modifier) {
-                Box(Modifier.weight(1f).fillMaxHeight()) { plot() }
-                legend()
-            }
-            LegendPosition.Left -> Row(modifier) {
-                legend()
-                Box(Modifier.weight(1f).fillMaxHeight()) { plot() }
-            }
-        }
+    val entries = if (data.series.isNotEmpty()) {
+        legendEntriesFor(data, theme, hiddenSeries)
     } else {
-        Box(modifier.fillMaxSize()) { plot() }
+        listOf(LegendEntry(data.label, theme.colors[0]))
     }
-}
-
-@Composable
-private fun legendCellModifier(position: LegendPosition, maxExtent: Dp): Modifier = when (position) {
-    LegendPosition.Top, LegendPosition.Bottom -> Modifier.fillMaxWidth().heightIn(max = maxExtent)
-    LegendPosition.Left, LegendPosition.Right -> Modifier.fillMaxHeight().widthIn(max = maxExtent)
+    ChartWithLegend(theme, modifier, entries, onLegendItemClick) { plot() }
 }
