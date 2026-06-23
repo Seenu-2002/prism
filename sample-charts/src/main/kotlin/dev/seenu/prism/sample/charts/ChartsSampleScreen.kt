@@ -35,6 +35,7 @@ import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.core.model.DataSeries
 import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.contract.BarGrouping
+import dev.seenu.prism.ui.charts.contract.LegendOrientation
 import dev.seenu.prism.ui.charts.contract.LegendPosition
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
@@ -77,6 +78,7 @@ fun ChartsSampleScreen() {
     )
     var grouping by remember { mutableStateOf(BarGrouping.Grouped) }
     var legendPos by remember { mutableStateOf(LegendPosition.Bottom) }
+    var legendOrient by remember { mutableStateOf(LegendOrientation.Horizontal) }
     var hidden by remember { mutableStateOf(emptySet<String>()) }
     fun toggleHidden(name: String) { hidden = if (name in hidden) hidden - name else hidden + name }
 
@@ -207,12 +209,22 @@ fun ChartsSampleScreen() {
                         Spacer(Modifier.width(8.dp))
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                Text("Legend orientation", style = MaterialTheme.typography.bodyMedium)
+                Row {
+                    LegendOrientation.entries.forEach { o ->
+                        if (o == legendOrient) Button(onClick = { legendOrient = o }) { Text(o.name) }
+                        else OutlinedButton(onClick = { legendOrient = o }) { Text(o.name) }
+                        Spacer(Modifier.width(8.dp))
+                    }
+                }
                 if (hidden.isNotEmpty()) Text("Hidden: ${hidden.joinToString()}", style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(12.dp))
 
                 val msTheme = DefaultPrismChartTheme(
                     showLegend = true,
                     legendPosition = legendPos,
+                    legendOrientation = legendOrient,
                     barGrouping = grouping
                 )
 
@@ -321,6 +333,37 @@ fun ChartsSampleScreen() {
 
         ChartSection(title = "Line Chart — Empty Data (renders nothing)") {
             PrismLineChart(data = emptyData, theme = defaultTheme)
+        }
+
+        // Legend — Scroll (many series)
+        val manySeriesData = ChartData(
+            label = "Many Series",
+            series = listOf(
+                DataSeries("S1", listOf(DataPoint("A", 10.0), DataPoint("B", 20.0), DataPoint("C", 15.0))),
+                DataSeries("S2", listOf(DataPoint("A", 12.0), DataPoint("B", 18.0), DataPoint("C", 16.0))),
+                DataSeries("S3", listOf(DataPoint("A", 11.0), DataPoint("B", 22.0), DataPoint("C", 14.0))),
+                DataSeries("S4", listOf(DataPoint("A", 13.0), DataPoint("B", 19.0), DataPoint("C", 17.0))),
+                DataSeries("S5", listOf(DataPoint("A", 9.0), DataPoint("B", 21.0), DataPoint("C", 13.0))),
+                DataSeries("S6", listOf(DataPoint("A", 14.0), DataPoint("B", 17.0), DataPoint("C", 18.0))),
+                DataSeries("S7", listOf(DataPoint("A", 10.0), DataPoint("B", 23.0), DataPoint("C", 12.0))),
+                DataSeries("S8", listOf(DataPoint("A", 15.0), DataPoint("B", 16.0), DataPoint("C", 19.0))),
+                DataSeries("S9", listOf(DataPoint("A", 11.0), DataPoint("B", 20.0), DataPoint("C", 11.0))),
+                DataSeries("S10", listOf(DataPoint("A", 12.0), DataPoint("B", 18.0), DataPoint("C", 20.0))),
+                DataSeries("S11", listOf(DataPoint("A", 13.0), DataPoint("B", 19.0), DataPoint("C", 14.0))),
+                DataSeries("S12", listOf(DataPoint("A", 10.0), DataPoint("B", 21.0), DataPoint("C", 16.0)))
+            )
+        )
+
+        ChartSection(title = "Legend — Scroll (many series)") {
+            PrismLineChart(
+                data = manySeriesData,
+                theme = DefaultPrismChartTheme(
+                    showLegend = true,
+                    legendPosition = LegendPosition.Bottom,
+                    legendOrientation = LegendOrientation.Horizontal
+                ),
+                onDataPointClick = { selectedPoint = it }
+            )
         }
 
         Spacer(modifier = Modifier.height(32.dp))
