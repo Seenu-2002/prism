@@ -130,13 +130,6 @@ interface ChartTheme {
     /** Side of the plot area on which to draw the legend. Default: [LegendPosition.Bottom]. */
     val legendPosition: LegendPosition get() = LegendPosition.Bottom
 
-    /**
-     * Width of the reserved legend band when [legendPosition] is [LegendPosition.Left] or
-     * [LegendPosition.Right]. Long labels may truncate within this band. Ignored for
-     * Top/Bottom. Default: `96.dp`.
-     */
-    val legendWidth: Dp get() = 96.dp
-
     /** Opacity applied to a disabled (hidden) legend item's swatch and label. Default: `0.35f`. */
     val legendDisabledAlpha: Float get() = 0.35f
 

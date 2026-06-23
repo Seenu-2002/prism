@@ -56,7 +56,6 @@ import dev.seenu.prism.ui.charts.contract.LegendPosition
  * @param legendItemSpacing  Horizontal gap between legend items.
  * @param legendLabelStyle   Text style for legend item labels.
  * @param legendPosition Side of the plot on which the legend is drawn.
- * @param legendWidth Reserved band width for Left/Right legends.
  * @param legendDisabledAlpha    Opacity for a disabled (hidden) legend item's swatch and label.
  * @param legendOrientation      Flow direction of legend items.
  * @param legendMaxExtentDp      Max legend region extent before it scrolls.
@@ -118,7 +117,6 @@ data class DefaultPrismChartTheme(
         color = Color(0xFF616161)
     ),
     override val legendPosition: LegendPosition = LegendPosition.Bottom,
-    override val legendWidth: Dp = 96.dp,
     override val legendDisabledAlpha: Float = 0.35f,
     override val legendOrientation: LegendOrientation = LegendOrientation.Horizontal,
     override val legendMaxExtentDp: Dp = 160.dp,

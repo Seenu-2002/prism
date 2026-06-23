@@ -12,11 +12,9 @@ import androidx.compose.ui.text.TextMeasurer
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.ui.charts.common.ChartBounds
-import dev.seenu.prism.ui.charts.common.LegendEntry
 import dev.seenu.prism.ui.charts.common.computeCartesianChartBounds
 import dev.seenu.prism.ui.charts.common.drawAxes
 import dev.seenu.prism.ui.charts.common.drawHorizontalGrid
-import dev.seenu.prism.ui.charts.common.drawLegend
 import dev.seenu.prism.ui.charts.common.drawSelectionTooltip
 import dev.seenu.prism.ui.charts.common.drawXAxisLabels
 import dev.seenu.prism.ui.charts.common.drawYAxisLabels
@@ -42,7 +40,6 @@ import dev.seenu.prism.ui.charts.contract.ChartTheme
  * 6. X-axis labels
  * 7. Selection highlight border
  * 8. Tooltip (optional, when [ChartTheme.showSelectionTooltip])
- * 9. Legend (optional)
  */
 internal object BarChartRenderer {
 
@@ -98,15 +95,6 @@ internal object BarChartRenderer {
                 drawLine(theme.axisColor, Offset(bounds.left, bounds.bottom), Offset(bounds.right, bounds.bottom), strokeWidth = theme.strokeWidth.toPx())
             } else drawAxes(bounds, theme)
             if (theme.showYAxisLabels && !skipYAxis) drawYAxisLabels(bounds, 0.0, fallbackMaxValue, theme.yAxisTickCount, theme, textMeasurer)
-            if (theme.showLegend) {
-                val entries = if (multiSeries) {
-                    resolved.map { LegendEntry(it.name, it.color, enabled = !it.hidden) }
-                } else {
-                    // Single-series all-hidden: show a single dimmed entry.
-                    listOf(LegendEntry(data.label, resolved.firstOrNull()?.color ?: theme.colors.first(), enabled = false))
-                }
-                drawLegend(entries, bounds, theme, textMeasurer)
-            }
             return
         }
 
@@ -203,16 +191,6 @@ internal object BarChartRenderer {
             }
         }
 
-        // 9. Legend — build from the FULL resolved list so hidden series appear dimmed.
-        if (theme.showLegend) {
-            val entries = if (multiSeries) {
-                resolved.map { LegendEntry(it.name, it.color, enabled = !it.hidden) }
-            } else {
-                // Single-series: per-category labels (visibility dimming n/a here).
-                visibleSeries.first().dataPoints.mapIndexed { i, p -> LegendEntry(p.label, theme.colors[i % theme.colors.size]) }
-            }
-            drawLegend(entries, bounds, theme, textMeasurer)
-        }
     }
 
     /**
@@ -238,10 +216,7 @@ internal object BarChartRenderer {
         // Mirror computeCartesianChartBounds insets for vertical alignment
         val topInset = theme.chartPadding.toPx() + theme.pointSize.toPx()
         val xLabelHeight = textMeasurer.measure("Wg", theme.axisLabelStyle).size.height.toFloat()
-        val legendH = if (theme.showLegend) {
-            theme.legendSwatchSize.toPx() + theme.axisLabelGap.toPx() * 3
-        } else 0f
-        val bottomInset = theme.chartPadding.toPx() + xLabelHeight + theme.axisLabelGap.toPx() + legendH
+        val bottomInset = theme.chartPadding.toPx() + xLabelHeight + theme.axisLabelGap.toPx()
         val axisTop = topInset
         val axisBottom = size.height - bottomInset
 

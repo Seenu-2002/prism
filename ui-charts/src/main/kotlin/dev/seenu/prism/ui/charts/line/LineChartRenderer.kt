@@ -11,12 +11,10 @@ import androidx.compose.ui.text.TextMeasurer
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.ui.charts.common.ChartBounds
-import dev.seenu.prism.ui.charts.common.LegendEntry
 import dev.seenu.prism.ui.charts.common.computeCartesianChartBounds
 import dev.seenu.prism.ui.charts.common.resolveRenderSeries
 import dev.seenu.prism.ui.charts.common.drawAxes
 import dev.seenu.prism.ui.charts.common.drawHorizontalGrid
-import dev.seenu.prism.ui.charts.common.drawLegend
 import dev.seenu.prism.ui.charts.common.drawSelectionTooltip
 import dev.seenu.prism.ui.charts.common.drawXAxisLabels
 import dev.seenu.prism.ui.charts.common.drawYAxisLabels
@@ -42,7 +40,6 @@ import dev.seenu.prism.ui.charts.contract.ChartTheme
  * 8. Data-point circles
  * 9. Selection highlight ring
  * 10. Tooltip (optional, when [ChartTheme.showSelectionTooltip])
- * 11. Legend (optional)
  */
 internal object LineChartRenderer {
 
@@ -106,14 +103,6 @@ internal object LineChartRenderer {
             }
             if (theme.showYAxisLabels && !skipYAxis) {
                 drawYAxisLabels(bounds, 0.0, fallbackMaxValue, theme.yAxisTickCount, theme, textMeasurer)
-            }
-            if (theme.showLegend) {
-                val entries = if (data.series.isNotEmpty()) {
-                    resolved.map { LegendEntry(it.name, it.color, enabled = !it.hidden) }
-                } else {
-                    listOf(LegendEntry(data.label, resolved.first().color, enabled = false))
-                }
-                drawLegend(entries = entries, bounds = bounds, theme = theme, textMeasurer = textMeasurer)
             }
             return
         }
@@ -253,20 +242,6 @@ internal object LineChartRenderer {
                 }
         }
 
-        // 11. Legend — build from the FULL resolved list so hidden series appear dimmed.
-        if (theme.showLegend) {
-            val entries = if (data.series.isNotEmpty()) {
-                resolved.map { LegendEntry(it.name, it.color, enabled = !it.hidden) }
-            } else {
-                listOf(LegendEntry(data.label, resolved.first().color))
-            }
-            drawLegend(
-                entries = entries,
-                bounds = bounds,
-                theme = theme,
-                textMeasurer = textMeasurer
-            )
-        }
     }
 
     /**
@@ -292,10 +267,7 @@ internal object LineChartRenderer {
         // Mirror computeCartesianChartBounds insets for vertical alignment
         val topInset = theme.chartPadding.toPx() + theme.pointSize.toPx()
         val xLabelHeight = textMeasurer.measure("Wg", theme.axisLabelStyle).size.height.toFloat()
-        val legendH = if (theme.showLegend) {
-            theme.legendSwatchSize.toPx() + theme.axisLabelGap.toPx() * 3
-        } else 0f
-        val bottomInset = theme.chartPadding.toPx() + xLabelHeight + theme.axisLabelGap.toPx() + legendH
+        val bottomInset = theme.chartPadding.toPx() + xLabelHeight + theme.axisLabelGap.toPx()
         val axisTop = topInset
         val axisBottom = size.height - bottomInset
 

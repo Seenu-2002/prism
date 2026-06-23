@@ -6,9 +6,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextMeasurer
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
-import dev.seenu.prism.ui.charts.common.ChartBounds
-import dev.seenu.prism.ui.charts.common.LegendEntry
-import dev.seenu.prism.ui.charts.common.drawLegend
 import dev.seenu.prism.ui.charts.common.drawSelectionTooltip
 import dev.seenu.prism.ui.charts.common.formatAxisValue
 import dev.seenu.prism.ui.charts.contract.ChartTheme
@@ -25,7 +22,6 @@ import kotlin.math.sin
  * 3. Donut hole overlay (if [ChartTheme.donutFraction] > 0)
  * 4. Selected slice pop-out redraw
  * 5. Tooltip (optional, when [ChartTheme.showSelectionTooltip])
- * 6. Legend (optional; hidden slices appear dimmed)
  */
 internal object PieChartRenderer {
 
@@ -58,16 +54,10 @@ internal object PieChartRenderer {
 
         val paddingPx = theme.chartPadding.toPx()
 
-        // Reserve bottom space for legend
-        val legendReservePx = if (theme.showLegend) {
-            theme.legendSwatchSize.toPx() + theme.axisLabelGap.toPx() * 6
-        } else 0f
-
-        val availableHeight = size.height - legendReservePx
-        val diameter = min(size.width - paddingPx * 2, availableHeight - paddingPx * 2)
+        val diameter = min(size.width - paddingPx * 2, size.height - paddingPx * 2)
         val radius = diameter / 2f
         val centerX = size.width / 2f
-        val centerY = paddingPx + (availableHeight - paddingPx * 2) / 2f
+        val centerY = paddingPx + (size.height - paddingPx * 2) / 2f
 
         val topLeft = Offset(centerX - radius, centerY - radius)
         val arcSize = Size(diameter, diameter)
@@ -179,21 +169,5 @@ internal object PieChartRenderer {
             }
         }
 
-        // 6. Legend — all points shown; hidden ones are dimmed via LegendEntry.enabled = false
-        if (theme.showLegend) {
-            // legendBounds.bottom is used by computeLegendItemRects (LegendPosition.Bottom) as the
-            // anchor: items are placed at bottom + rowGap*2.  Set bottom = centerY + radius so
-            // items land just below the pie circle inside the reserved legend band.
-            val legendBounds = ChartBounds(
-                left = paddingPx,
-                top = centerY + radius + theme.axisLabelGap.toPx() * 2,
-                right = size.width - paddingPx,
-                bottom = centerY + radius
-            )
-            val entries = points.mapIndexed { i, point ->
-                LegendEntry(point.label, theme.colors[i % theme.colors.size], enabled = point.label !in hiddenSeries)
-            }
-            drawLegend(entries, legendBounds, theme, textMeasurer)
-        }
     }
 }
