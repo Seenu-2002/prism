@@ -2,26 +2,30 @@ package dev.seenu.prism.ui.charts.pie
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.unit.Dp
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
-import dev.seenu.prism.ui.charts.common.ChartBounds
 import dev.seenu.prism.ui.charts.common.EmptyChart
-import dev.seenu.prism.ui.charts.common.LegendEntry
-import dev.seenu.prism.ui.charts.common.computeLegendItemRects
 import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
 import dev.seenu.prism.ui.charts.contract.ChartTheme
+import dev.seenu.prism.ui.charts.contract.LegendPosition
+import dev.seenu.prism.ui.charts.legend.PrismChartLegend
+import dev.seenu.prism.ui.charts.legend.legendEntriesFor
 import dev.seenu.prism.ui.charts.pie.PieChartRenderer.draw
 import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
 import kotlin.math.atan2
@@ -36,9 +40,13 @@ import kotlin.math.sqrt
  * - **Donut mode:** set [ChartTheme.donutFraction] > 0 (e.g., `0.5f`) for a donut chart.
  * - **Selection pop-out:** the selected slice moves outward from the center for visual feedback.
  * - **Slice gap:** a small angular gap between slices for visual clarity.
- * - **Legend:** optional row of slice labels; enabled via [ChartTheme.showLegend].
+ * - **Legend:** when [ChartTheme.showLegend] is `true`, a scrollable [PrismChartLegend] is
+ *   drawn **outside** the plot area, positioned according to [ChartTheme.legendPosition]
+ *   (Top / Bottom / Left / Right) and flowing per [ChartTheme.legendOrientation]. Each slice
+ *   gets one legend entry. The canvas renderer does not draw a legend. Tapping a legend item
+ *   fires [onLegendItemClick].
  * - **Interactive legend:** pass [hiddenSeries] + [onLegendItemClick] to toggle slice
- *   visibility; tapping a legend item fires [onLegendItemClick] before the slice-angle tap.
+ *   visibility; tapping a legend item fires [onLegendItemClick].
  *   Hidden slices vanish from the pie (remaining slices re-proportion to fill 360°) but
  *   remain visible and dimmed in the legend so the user can re-enable them.
  *
@@ -57,8 +65,7 @@ import kotlin.math.sqrt
  *                          Hidden slices still appear in the legend, dimmed by
  *                          [ChartTheme.legendDisabledAlpha]. Hoisted — the parent manages state.
  * @param onLegendItemClick Callback fired when the user taps a legend item. Receives the slice
- *                          label. Legend tap takes precedence over slice-angle tap. `null` disables
- *                          legend tap detection.
+ *                          label. `null` disables legend tap detection.
  */
 @Composable
 fun PrismPieChart(
@@ -84,6 +91,7 @@ fun PrismPieChart(
         durationMs = theme.animationDurationMs
     )
 
+    @Suppress("UNUSED_VARIABLE")
     val density = LocalDensity.current
 
     // True (non-animated) sweep angles for ALL points — used to find the original slice index.
@@ -101,94 +109,97 @@ fun PrismPieChart(
         else visiblePoints.map { (it.value / visibleTotal * 360.0).toFloat() }
     }
 
-    // Legend hit-test rects: populated via onSizeChanged when onLegendItemClick is non-null.
-    val legendItemRects = remember(points, hiddenSeries) { mutableListOf<Pair<Rect, String>>() }
+    // Pass showLegend=false to the renderer so it skips the canvas legend reserve + draw.
+    val plotTheme: ChartTheme = if (theme.showLegend) {
+        object : ChartTheme by theme { override val showLegend: Boolean get() = false }
+    } else theme
 
-    fun recomputeLegendRects(canvasSize: Size) {
-        if (!theme.showLegend || onLegendItemClick == null) { legendItemRects.clear(); return }
-        val entries = points.mapIndexed { i, point ->
-            LegendEntry(point.label, theme.colors[i % theme.colors.size], enabled = point.label !in hiddenSeries)
-        }
-        val paddingPx = with(density) { theme.chartPadding.toPx() }
-        val legendReservePx = with(density) {
-            theme.legendSwatchSize.toPx() + theme.axisLabelGap.toPx() * 6
-        }
-        val availableHeight = canvasSize.height - legendReservePx
-        val diameter = min(canvasSize.width - paddingPx * 2, availableHeight - paddingPx * 2)
-        val radius = diameter / 2f
-        val centerY = paddingPx + (availableHeight - paddingPx * 2) / 2f
-        // legendBounds.bottom is used by computeLegendItemRects (LegendPosition.Bottom) as the
-        // anchor: items are placed at bottom + rowGap*2.  Set bottom = centerY + radius so
-        // items land just below the pie circle inside the reserved legend band.
-        val legendBounds = ChartBounds(
-            left = paddingPx,
-            top = centerY + radius + with(density) { theme.axisLabelGap.toPx() * 2 },
-            right = canvasSize.width - paddingPx,
-            bottom = centerY + radius
-        )
-        val rects = computeLegendItemRects(entries, legendBounds, theme, textMeasurer, density)
-        legendItemRects.clear()
-        legendItemRects.addAll(rects.map { it.first to it.second.label })
-    }
+    // Factor the tap gesture into a named val so the plot lambda stays readable.
+    val pointerInputModifier: Modifier = if (onDataPointClick != null) {
+        Modifier.pointerInput(points, hiddenSeries) {
+            detectTapGestures { tapOffset ->
+                val centerX = size.width / 2f
+                val centerY = size.height / 2f
+                val outerRadius = min(size.width, size.height) / 2f -
+                    theme.chartPadding.toPx()
+                val innerRadius = outerRadius * theme.donutFraction
 
-    Canvas(
-        modifier = modifier
-            .fillMaxSize()
-            .onSizeChanged { recomputeLegendRects(it.toSize()) }
-            .then(
-                if (onDataPointClick != null || onLegendItemClick != null) {
-                    Modifier.pointerInput(points, hiddenSeries) {
-                        detectTapGestures { tapOffset ->
-                            // Legend hit takes precedence over slice-angle tap.
-                            val legendHit = legendItemRects.firstOrNull { it.first.contains(tapOffset) }?.second
-                            if (legendHit != null && onLegendItemClick != null) {
-                                onLegendItemClick(legendHit)
-                                return@detectTapGestures
-                            }
+                val dx = tapOffset.x - centerX
+                val dy = tapOffset.y - centerY
+                val distance = sqrt(dx * dx + dy * dy)
 
-                            if (onDataPointClick != null) {
-                                val centerX = size.width / 2f
-                                val centerY = size.height / 2f
-                                val outerRadius = min(size.width, size.height) / 2f -
-                                    theme.chartPadding.toPx()
-                                val innerRadius = outerRadius * theme.donutFraction
+                // Outside outer radius or inside donut hole — ignore
+                if (distance > outerRadius || distance < innerRadius) return@detectTapGestures
 
-                                val dx = tapOffset.x - centerX
-                                val dy = tapOffset.y - centerY
-                                val distance = sqrt(dx * dx + dy * dy)
+                // Convert tap to angle in [0, 360) starting from 12 o'clock
+                var angleDeg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble()))
+                if (angleDeg < 0) angleDeg += 360.0
+                // Rotate so 0° = top (matching -90° start angle in drawArc)
+                angleDeg = (angleDeg + 90.0) % 360.0
 
-                                // Outside outer radius or inside donut hole — ignore
-                                if (distance > outerRadius || distance < innerRadius) return@detectTapGestures
-
-                                // Convert tap to angle in [0, 360) starting from 12 o'clock
-                                var angleDeg = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble()))
-                                if (angleDeg < 0) angleDeg += 360.0
-                                // Rotate so 0° = top (matching -90° start angle in drawArc)
-                                angleDeg = (angleDeg + 90.0) % 360.0
-
-                                // Walk cumulative animated angles of VISIBLE slices to find the tapped one
-                                var cumulative = 0.0
-                                visibleSliceAngles.forEachIndexed { i, trueSweep ->
-                                    cumulative += trueSweep * animationProgress
-                                    if (angleDeg <= cumulative) {
-                                        onDataPointClick(visiblePoints[i])
-                                        return@detectTapGestures
-                                    }
-                                }
-                            }
-                        }
+                // Walk cumulative animated angles of VISIBLE slices to find the tapped one
+                var cumulative = 0.0
+                visibleSliceAngles.forEachIndexed { i, trueSweep ->
+                    cumulative += trueSweep * animationProgress
+                    if (angleDeg <= cumulative) {
+                        onDataPointClick(visiblePoints[i])
+                        return@detectTapGestures
                     }
-                } else Modifier
+                }
+            }
+        }
+    } else Modifier
+
+    val plot: @Composable () -> Unit = {
+        Canvas(modifier = Modifier.fillMaxSize().then(pointerInputModifier)) {
+            draw(
+                data = data,
+                theme = plotTheme,
+                textMeasurer = textMeasurer,
+                animationProgress = animationProgress,
+                selectedDataPoint = selectedDataPoint,
+                sliceAngles = sliceAngles,
+                hiddenSeries = hiddenSeries
             )
-    ) {
-        draw(
-            data = data,
-            theme = theme,
-            textMeasurer = textMeasurer,
-            animationProgress = animationProgress,
-            selectedDataPoint = selectedDataPoint,
-            sliceAngles = sliceAngles,
-            hiddenSeries = hiddenSeries
-        )
+        }
     }
+
+    if (theme.showLegend) {
+        val entries = legendEntriesFor(data, theme, hiddenSeries)
+        val legend: @Composable () -> Unit = {
+            PrismChartLegend(
+                entries = entries,
+                orientation = theme.legendOrientation,
+                theme = theme,
+                onItemClick = onLegendItemClick,
+                modifier = legendCellModifier(theme.legendPosition, theme.legendMaxExtentDp),
+            )
+        }
+        when (theme.legendPosition) {
+            LegendPosition.Bottom -> Column(modifier) {
+                Box(Modifier.weight(1f).fillMaxWidth()) { plot() }
+                legend()
+            }
+            LegendPosition.Top -> Column(modifier) {
+                legend()
+                Box(Modifier.weight(1f).fillMaxWidth()) { plot() }
+            }
+            LegendPosition.Right -> Row(modifier) {
+                Box(Modifier.weight(1f).fillMaxHeight()) { plot() }
+                legend()
+            }
+            LegendPosition.Left -> Row(modifier) {
+                legend()
+                Box(Modifier.weight(1f).fillMaxHeight()) { plot() }
+            }
+        }
+    } else {
+        Box(modifier.fillMaxSize()) { plot() }
+    }
+}
+
+@Composable
+private fun legendCellModifier(position: LegendPosition, maxExtent: Dp): Modifier = when (position) {
+    LegendPosition.Top, LegendPosition.Bottom -> Modifier.fillMaxWidth().heightIn(max = maxExtent)
+    LegendPosition.Left, LegendPosition.Right -> Modifier.fillMaxHeight().widthIn(max = maxExtent)
 }
