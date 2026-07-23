@@ -6,9 +6,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextMeasurer
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
-import dev.seenu.prism.ui.charts.common.ChartBounds
-import dev.seenu.prism.ui.charts.common.LegendEntry
-import dev.seenu.prism.ui.charts.common.drawLegend
 import dev.seenu.prism.ui.charts.common.drawSelectionTooltip
 import dev.seenu.prism.ui.charts.common.formatAxisValue
 import dev.seenu.prism.ui.charts.contract.ChartTheme
@@ -21,11 +18,10 @@ import kotlin.math.sin
  *
  * Drawing order:
  * 1. Background
- * 2. Pie/donut slices (animated sweep angles)
+ * 2. Pie/donut slices (animated sweep angles; hidden slices are excluded)
  * 3. Donut hole overlay (if [ChartTheme.donutFraction] > 0)
  * 4. Selected slice pop-out redraw
  * 5. Tooltip (optional, when [ChartTheme.showSelectionTooltip])
- * 6. Legend (optional)
  */
 internal object PieChartRenderer {
 
@@ -37,7 +33,12 @@ internal object PieChartRenderer {
      * @param textMeasurer      Text measurer from `rememberTextMeasurer()`.
      * @param animationProgress Progress in `[0f, 1f]`.
      * @param selectedDataPoint The currently selected [DataPoint], or `null`.
-     * @param sliceAngles       Pre-computed true (non-animated) sweep angles, one per data point.
+     * @param sliceAngles       Pre-computed true (non-animated) sweep angles for ALL data points
+     *                          (used for the selected-slice pop-out and is indexed by the full
+     *                          [DataPoint] list including hidden ones).
+     * @param hiddenSeries      Set of slice labels to exclude from the pie drawing. These slices
+     *                          are still shown in the legend, dimmed at [ChartTheme.legendDisabledAlpha].
+     *                          Remaining visible slices are re-proportioned to fill 360°.
      */
     fun DrawScope.draw(
         data: ChartData,
@@ -45,37 +46,43 @@ internal object PieChartRenderer {
         textMeasurer: TextMeasurer,
         animationProgress: Float,
         selectedDataPoint: DataPoint?,
-        sliceAngles: List<Float>
+        sliceAngles: List<Float>,
+        hiddenSeries: Set<String> = emptySet()
     ) {
         val points = data.dataPoints
         if (points.isEmpty() || sliceAngles.size != points.size) return
 
         val paddingPx = theme.chartPadding.toPx()
 
-        // Reserve bottom space for legend
-        val legendReservePx = if (theme.showLegend) {
-            theme.legendSwatchSize.toPx() + theme.axisLabelGap.toPx() * 6
-        } else 0f
-
-        val availableHeight = size.height - legendReservePx
-        val diameter = min(size.width - paddingPx * 2, availableHeight - paddingPx * 2)
+        val diameter = min(size.width - paddingPx * 2, size.height - paddingPx * 2)
         val radius = diameter / 2f
         val centerX = size.width / 2f
-        val centerY = paddingPx + (availableHeight - paddingPx * 2) / 2f
+        val centerY = paddingPx + (size.height - paddingPx * 2) / 2f
 
         val topLeft = Offset(centerX - radius, centerY - radius)
         val arcSize = Size(diameter, diameter)
 
+        // Visible points only (those not hidden), re-proportioned to fill 360°.
+        val visiblePoints = points.filter { it.label !in hiddenSeries }
+        val visibleTotal = visiblePoints.sumOf { it.value }
+        val visibleSliceAngles: List<Pair<Int, Float>> = if (visibleTotal > 0.0) {
+            visiblePoints.map { point ->
+                val originalIndex = points.indexOf(point)
+                val sweep = (point.value / visibleTotal * 360.0).toFloat()
+                originalIndex to sweep
+            }
+        } else emptyList()
+
         // 1. Background
         drawRect(color = theme.backgroundColor)
 
-        // 2. Draw all slices at animated sweep angle
+        // 2. Draw visible slices at animated sweep angle
         var startAngle = PieChartDefaults.START_ANGLE_DEG
-        sliceAngles.forEachIndexed { index, trueSweep ->
+        visibleSliceAngles.forEach { (originalIndex, trueSweep) ->
             val animatedSweep = trueSweep * animationProgress
-            val isSelected = points[index].label == selectedDataPoint?.label
+            val isSelected = points[originalIndex].label == selectedDataPoint?.label
             val gapAdjustedSweep = (animatedSweep - theme.sliceGapDegrees).coerceAtLeast(0f)
-            val color = theme.colors[index % theme.colors.size]
+            val color = theme.colors[originalIndex % theme.colors.size]
 
             if (!isSelected) {
                 drawArc(
@@ -99,73 +106,68 @@ internal object PieChartRenderer {
             )
         }
 
-        // 4. Selected slice — redraw offset (pop-out) on top of other slices
+        // 4. Selected slice — redraw offset (pop-out) on top of other slices.
+        // We find the selected slice in the VISIBLE list so the pop-out uses re-proportioned angles.
         selectedDataPoint?.let { selected ->
-            val selectedIndex = points.indexOfFirst { it.label == selected.label }
-            if (selectedIndex < 0) return@let
+            val visibleEntry = visibleSliceAngles.firstOrNull { (i, _) -> points[i].label == selected.label }
+                ?: return@let
 
-            // Compute the midpoint angle of the selected slice (sum of preceding sweeps + half this one)
+            // Compute the midpoint angle of the selected slice within the visible sweep
             var cumulative = PieChartDefaults.START_ANGLE_DEG
-            repeat(selectedIndex) { i -> cumulative += sliceAngles[i] * animationProgress }
-            val midAngle = cumulative + (sliceAngles[selectedIndex] * animationProgress) / 2f
-            val midRad = Math.toRadians(midAngle.toDouble())
+            for ((i, trueSweep) in visibleSliceAngles) {
+                if (points[i].label == selected.label) {
+                    val midAngle = cumulative + (trueSweep * animationProgress) / 2f
+                    val midRad = Math.toRadians(midAngle.toDouble())
 
-            val offsetPx = PieChartDefaults.SELECTED_SLICE_OFFSET_PX
-            val offsetX = (cos(midRad) * offsetPx).toFloat()
-            val offsetY = (sin(midRad) * offsetPx).toFloat()
+                    val offsetPx = PieChartDefaults.SELECTED_SLICE_OFFSET_PX
+                    val offsetX = (cos(midRad) * offsetPx).toFloat()
+                    val offsetY = (sin(midRad) * offsetPx).toFloat()
 
-            val selectedTopLeft = Offset(topLeft.x + offsetX, topLeft.y + offsetY)
-            val trueSweep = sliceAngles[selectedIndex]
-            val animatedSweep = trueSweep * animationProgress
-            val gapAdjusted = (animatedSweep - theme.sliceGapDegrees).coerceAtLeast(0f)
+                    val selectedTopLeft = Offset(topLeft.x + offsetX, topLeft.y + offsetY)
+                    val animatedSweep = visibleEntry.second * animationProgress
+                    val gapAdjusted = (animatedSweep - theme.sliceGapDegrees).coerceAtLeast(0f)
 
-            // Recompute this slice's start angle at animated progress
-            var selStartAngle = PieChartDefaults.START_ANGLE_DEG
-            repeat(selectedIndex) { i -> selStartAngle += sliceAngles[i] * animationProgress }
+                    // Recompute this slice's start angle at animated progress (within visible slices)
+                    var selStartAngle = PieChartDefaults.START_ANGLE_DEG
+                    for ((j, sweep) in visibleSliceAngles) {
+                        if (points[j].label == selected.label) break
+                        selStartAngle += sweep * animationProgress
+                    }
 
-            drawArc(
-                color = theme.colors[selectedIndex % theme.colors.size],
-                startAngle = selStartAngle + theme.sliceGapDegrees / 2f,
-                sweepAngle = gapAdjusted,
-                useCenter = theme.donutFraction == 0f,
-                topLeft = selectedTopLeft,
-                size = arcSize
-            )
+                    drawArc(
+                        color = theme.colors[visibleEntry.first % theme.colors.size],
+                        startAngle = selStartAngle + theme.sliceGapDegrees / 2f,
+                        sweepAngle = gapAdjusted,
+                        useCenter = theme.donutFraction == 0f,
+                        topLeft = selectedTopLeft,
+                        size = arcSize
+                    )
 
-            // Re-punch donut hole over the offset slice
-            if (theme.donutFraction > 0f) {
-                drawCircle(
-                    color = theme.backgroundColor,
-                    radius = radius * theme.donutFraction,
-                    center = Offset(centerX, centerY)
-                )
-            }
+                    // Re-punch donut hole over the offset slice
+                    if (theme.donutFraction > 0f) {
+                        drawCircle(
+                            color = theme.backgroundColor,
+                            radius = radius * theme.donutFraction,
+                            center = Offset(centerX, centerY)
+                        )
+                    }
 
-            // 5. Tooltip — anchored above the pop-out position
-            if (theme.showSelectionTooltip) {
-                drawSelectionTooltip(
-                    label = selected.label,
-                    value = formatAxisValue(selected.value),
-                    anchorX = centerX + offsetX,
-                    anchorY = centerY + offsetY - radius * 0.3f,
-                    theme = theme,
-                    textMeasurer = textMeasurer
-                )
+                    // 5. Tooltip — anchored above the pop-out position
+                    if (theme.showSelectionTooltip) {
+                        drawSelectionTooltip(
+                            label = selected.label,
+                            value = formatAxisValue(selected.value),
+                            anchorX = centerX + offsetX,
+                            anchorY = centerY + offsetY - radius * 0.3f,
+                            theme = theme,
+                            textMeasurer = textMeasurer
+                        )
+                    }
+                    break
+                }
+                cumulative += trueSweep * animationProgress
             }
         }
 
-        // 6. Legend
-        if (theme.showLegend) {
-            val legendBounds = ChartBounds(
-                left = paddingPx,
-                top = centerY + radius + theme.axisLabelGap.toPx() * 2,
-                right = size.width - paddingPx,
-                bottom = size.height - paddingPx
-            )
-            val entries = points.mapIndexed { i, point ->
-                LegendEntry(point.label, theme.colors[i % theme.colors.size])
-            }
-            drawLegend(entries, legendBounds, theme, textMeasurer)
-        }
     }
 }

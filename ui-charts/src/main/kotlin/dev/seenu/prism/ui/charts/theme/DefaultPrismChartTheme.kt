@@ -6,7 +6,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.seenu.prism.ui.charts.contract.BarGrouping
 import dev.seenu.prism.ui.charts.contract.ChartTheme
+import dev.seenu.prism.ui.charts.contract.LegendOrientation
+import dev.seenu.prism.ui.charts.contract.LegendPosition
 
 /**
  * Default [ChartTheme] implementation for Prism charts.
@@ -52,18 +55,27 @@ import dev.seenu.prism.ui.charts.contract.ChartTheme
  * @param legendSwatchLabelGap Gap between swatch and label.
  * @param legendItemSpacing  Horizontal gap between legend items.
  * @param legendLabelStyle   Text style for legend item labels.
+ * @param legendPosition Side of the plot on which the legend is drawn.
+ * @param legendDisabledAlpha    Opacity for a disabled (hidden) legend item's swatch and label.
+ * @param legendOrientation      Flow direction of legend items.
+ * @param legendMaxExtentDp      Max legend region extent before it scrolls.
  * @param showAreaFill           Whether to fill the area under the line.
  * @param areaFillAlpha          Alpha for the area fill.
  * @param smoothCurve            Draw smooth Catmull-Rom bezier curves on line charts.
  * @param minPointSpacing        Minimum spacing between consecutive line chart points; `0.dp` = proportional fill.
  * @param barCornerRadius        Rounded corner radius for bar tops.
  * @param minBarWidth            Minimum bar width; `0.dp` = auto-fill (proportional).
+ * @param barGrouping            Multi-series bar layout (Grouped or Stacked).
  * @param donutFraction          Donut hole fraction (0 = pie, 0.5 = half-radius hole).
  * @param sliceGapDegrees        Angular gap between pie slices.
  * @param showSelectionTooltip   Show a value tooltip above the selected element.
  * @param tooltipBackgroundColor Background color of the selection tooltip.
  * @param tooltipTextColor       Text color inside the selection tooltip.
  * @param tooltipCornerRadius    Corner radius of the selection tooltip.
+ * @param tapHitToleranceDp      Max tap/scrub hit distance (by x) on data elements.
+ * @param scrubEnabled           Enables long-press-drag scrub tooltip on line/bar.
+ * @param showScrubCrosshair     Draw a vertical crosshair at the scrub x.
+ * @param crosshairColor         Color of the scrub crosshair line.
  */
 data class DefaultPrismChartTheme(
     override val colors: List<Color> = defaultColors,
@@ -104,18 +116,27 @@ data class DefaultPrismChartTheme(
         fontSize = 11.sp,
         color = Color(0xFF616161)
     ),
+    override val legendPosition: LegendPosition = LegendPosition.Bottom,
+    override val legendDisabledAlpha: Float = 0.35f,
+    override val legendOrientation: LegendOrientation = LegendOrientation.Horizontal,
+    override val legendMaxExtentDp: Dp = 160.dp,
     override val showAreaFill: Boolean = false,
     override val areaFillAlpha: Float = 0.25f,
     override val smoothCurve: Boolean = false,
     override val minPointSpacing: Dp = 0.dp,
     override val barCornerRadius: Dp = 4.dp,
     override val minBarWidth: Dp = 12.dp,
+    override val barGrouping: BarGrouping = BarGrouping.Grouped,
     override val donutFraction: Float = 0f,
     override val sliceGapDegrees: Float = 1f,
     override val showSelectionTooltip: Boolean = true,
     override val tooltipBackgroundColor: Color = Color(0xFF212121),
     override val tooltipTextColor: Color = Color.White,
-    override val tooltipCornerRadius: Dp = 6.dp
+    override val tooltipCornerRadius: Dp = 6.dp,
+    override val tapHitToleranceDp: Dp = 20.dp,
+    override val scrubEnabled: Boolean = true,
+    override val showScrubCrosshair: Boolean = true,
+    override val crosshairColor: Color = Color(0x99000000)
 ) : ChartTheme {
 
     companion object {

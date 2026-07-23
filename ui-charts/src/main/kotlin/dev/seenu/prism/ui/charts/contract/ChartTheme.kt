@@ -127,6 +127,22 @@ interface ChartTheme {
     /** Text style for legend item labels. */
     val legendLabelStyle: TextStyle get() = TextStyle(fontSize = 11.sp, color = labelColor)
 
+    /** Side of the plot area on which to draw the legend. Default: [LegendPosition.Bottom]. */
+    val legendPosition: LegendPosition get() = LegendPosition.Bottom
+
+    /** Opacity applied to a disabled (hidden) legend item's swatch and label. Default: `0.35f`. */
+    val legendDisabledAlpha: Float get() = 0.35f
+
+    /** Flow direction of legend items, independent of [legendPosition]. Default: [LegendOrientation.Horizontal]. */
+    val legendOrientation: LegendOrientation get() = LegendOrientation.Horizontal
+
+    /**
+     * Maximum extent of the legend region along the axis perpendicular to the plot
+     * (height for Top/Bottom, width for Left/Right). The legend scrolls beyond this so it
+     * never starves the plot. Default: `160.dp`.
+     */
+    val legendMaxExtentDp: Dp get() = 160.dp
+
     // ── Line chart extras ─────────────────────────────────────────────────────
 
     /** Whether to fill the area under the line with a semi-transparent gradient. Default: `false`. */
@@ -158,6 +174,12 @@ interface ChartTheme {
      */
     val minBarWidth: Dp get() = 0.dp
 
+    /**
+     * Multi-series bar layout: [BarGrouping.Grouped] (side-by-side) or
+     * [BarGrouping.Stacked]. No effect on single-series data. Default: [BarGrouping.Grouped].
+     */
+    val barGrouping: BarGrouping get() = BarGrouping.Grouped
+
     // ── Pie / donut chart extras ──────────────────────────────────────────────
 
     /**
@@ -169,6 +191,31 @@ interface ChartTheme {
 
     /** Angular gap between adjacent pie slices in degrees. Default: `1f`. */
     val sliceGapDegrees: Float get() = 1f
+
+    // ── Interaction ───────────────────────────────────────────────────────────
+
+    /**
+     * Maximum tap/scrub distance (by x) that still registers a hit on a data
+     * element. Used by line-chart point hit-testing and the bar-chart
+     * nearest-bar tap fallback. Default: `20.dp`.
+     */
+    val tapHitToleranceDp: Dp get() = 20.dp
+
+    /**
+     * Enables the long-press-then-drag "scrub" tooltip on line and bar charts.
+     * When `true`, holding then dragging shows a floating tooltip that snaps to
+     * the nearest element under the finger. Default: `true`.
+     */
+    val scrubEnabled: Boolean get() = true
+
+    /**
+     * Whether to draw a vertical crosshair line at the scrubbed x position while
+     * scrubbing. Default: `true`.
+     */
+    val showScrubCrosshair: Boolean get() = true
+
+    /** Color of the scrub crosshair line. Default: `Color(0x99000000)` (≈60% black). */
+    val crosshairColor: Color get() = Color(0x99000000)
 
     // ── Tooltip ───────────────────────────────────────────────────────────────
 

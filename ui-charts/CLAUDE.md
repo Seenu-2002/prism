@@ -306,6 +306,7 @@ Quick reference for the scrollable layout decision table:
 - Database queries or `:db-room` imports
 - Screen-level layouts (that's `:ui`)
 - Hard-coded colors or dimensions (all from `ChartTheme`)
+  > Exception: tooltip internal padding/gap and label font sizes in `common/TooltipRenderer.kt` (`drawSelectionTooltip`) and `common/ChartScrubOverlay.kt` are intentional literals kept consistent between the two tooltip renderers; tooltip colors and corner radius still come from `ChartTheme`.
 
 ## Module Conventions
 
@@ -338,10 +339,16 @@ public fun Prism<Type>Chart(
 
 ### Statelessness Rules
 
+> **Boundary (matches the live code):** *Ephemeral interaction state* — zoom factor,
+> hit-test position caches, the transient scrub target — is allowed and lives local to
+> the composable via `remember { mutableStateOf(...) }`. *Business/selection state* —
+> the selected data point — stays hoisted to the parent via `selectedDataPoint` +
+> `onDataPointClick`. The "no state" examples below refer to business/selection state.
+
 A composable is stateless if:
 
 ```kotlin
-// ✓ CORRECT - fully stateless
+// ✓ CORRECT - fully stateless (business state hoisted)
 @Composable
 fun PrismLineChart(
     data: ChartData,
@@ -352,18 +359,20 @@ fun PrismLineChart(
     Canvas(modifier = modifier) {
         // Render directly from parameters
         drawLine(color = theme.axisColor, strokeWidth = theme.strokeWidth.toPx())
-        // No state, no side effects, no remember blocks
+        // No business state, no side effects
     }
 }
 
-// ✗ WRONG - contains state
+// ✓ ALLOWED - ephemeral interaction state is local
 @Composable
-fun PrismLineChart(
-    data: ChartData,
-    modifier: Modifier = Modifier,
-    theme: ChartTheme = DefaultPrismChartTheme(),
-    onDataPointClick: ((DataPoint) -> Unit)? = null
-) {
+fun PrismLineChart(...) {
+    var zoomFactor by remember { mutableStateOf(1f) }  // OK: ephemeral
+    var scrubbed by remember { mutableStateOf<ScrubTarget?>(null) }  // OK: ephemeral
+}
+
+// ✗ WRONG - contains business state (selected point should be hoisted)
+@Composable
+fun PrismLineChart(...) {
     val selectedPoint = remember { mutableStateOf<DataPoint?>(null) }  // NO!
     // ...
 }
@@ -428,6 +437,20 @@ Modifier.pointerInput(data) {
     }
 }
 ```
+
+### Scrub tooltip (long-press + drag)
+
+Line and bar charts support a scrub gesture: `detectDragGesturesAfterLongPress` resolves
+the nearest element by x (via `common/findNearestByX`) into an ephemeral
+`ScrubTarget(anchor, point)`, rendered by `common/ChartScrubOverlay` — a foundation-only
+Compose overlay placed as a sibling of the `Canvas` inside the width-pinned content `Box`
+so it shares canvas coordinates (and tracks scroll). The overlay clamps itself to the
+canvas via `graphicsLayer` (reads its own measured size — no state). Release clears the
+scrub; selection is untouched. Gated by `theme.scrubEnabled`; optional crosshair via
+`theme.showScrubCrosshair` / `theme.crosshairColor`, drawn in the renderer behind data.
+
+Tap hit tolerance is `theme.tapHitToleranceDp` (line nearest-point + bar nearest-bar
+fallback). Pie is unchanged (wedge hit-test).
 
 ### Edge Cases
 
@@ -499,6 +522,8 @@ ui-charts/
 **Framework:** JUnit 5 + Paparazzi + Compose UI Test
 
 **Test Coverage:** Paparazzi screenshot tests for all chart types + variations
+
+**Snapshot Golden Images:** The `:ui-charts` snapshot golden images under `src/test/snapshots/` are gitignored by default but ARE committed (via `git add -f`) so `verifyPaparazziDebug` works in CI. After any rendering-affecting change, regenerate them with `./gradlew :ui-charts:recordPaparazziDebug` and re-commit.
 
 **Test Patterns:**
 
@@ -589,6 +614,15 @@ ui-charts/
    }
    ```
 
+## Feature Demo Rule (non-negotiable)
+
+**Every `:ui-charts` feature must be exercisable in `:sample-charts`.** When you add a new
+chart type, theme option, or interaction, you MUST either add a new demo chart/section in
+`sample-charts/.../ChartsSampleScreen.kt` or enable/wire the feature into an existing sample
+chart — paired with a Paparazzi golden and/or interaction test where it makes sense. A chart
+feature is not "done" until it is visible and testable in the sample app. Include this as an
+explicit task in any implementation plan.
+
 ## Adding New Chart Types
 
 See `docs/adding-chart-type.md` for the complete process. In brief:
@@ -598,7 +632,7 @@ See `docs/adding-chart-type.md` for the complete process. In brief:
 3. Create internal `<Type>Renderer` and `<Type>Defaults`
 4. Add Paparazzi screenshot tests (standard, empty, single point, custom theme)
 5. Register in `:ui` chart factory
-6. Add to `:sample-charts` app
+6. Add to `:sample-charts` app (per the Feature Demo Rule above)
 
 ## Links
 
