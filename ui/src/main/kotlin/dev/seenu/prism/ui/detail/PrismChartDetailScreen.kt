@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +52,7 @@ import kotlinx.coroutines.flow.first
  *
  * @param chartId   The ID of the chart to display.
  * @param onBack    Callback invoked when the user presses the back navigation icon.
+ * @param onShowDrilldown Callback invoked when user requests drilldown records for selection.
  * @param modifier  [Modifier] for layout customization.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,6 +60,7 @@ import kotlinx.coroutines.flow.first
 fun PrismChartDetailScreen(
     chartId: String,
     onBack: () -> Unit,
+    onShowDrilldown: (chartId: String, selectedXAxisValue: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val chartTheme = LocalPrismChartTheme.current
@@ -126,6 +129,18 @@ fun PrismChartDetailScreen(
     val onPointClick: (DataPoint) -> Unit = { point ->
         Prism.logger.debug(TAG, "Data point selected: label='${point.label}' value=${point.value}")
         selectedPoint = point
+    }
+
+    val currentConfigForDrilldown = config
+    val currentSelectedPoint = selectedPoint
+    val drilldownCriteria = if (
+        currentConfigForDrilldown != null &&
+        currentConfigForDrilldown.chartType != ChartType.TABLE &&
+        currentSelectedPoint != null
+    ) {
+        DrilldownCriteria.fromSelection(currentConfigForDrilldown, currentSelectedPoint)
+    } else {
+        null
     }
 
     Scaffold(
@@ -237,7 +252,8 @@ fun PrismChartDetailScreen(
                         Spacer(modifier = Modifier.height(16.dp))
 
                         if (currentConfig.chartType != ChartType.TABLE) {
-                            selectedPoint?.let { point ->
+                            drilldownCriteria?.let { criteria ->
+                                val point = selectedPoint ?: return@let
                                 Card(modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.padding(16.dp)) {
                                         Text(
@@ -253,6 +269,14 @@ fun PrismChartDetailScreen(
                                                 text = "$key: $value",
                                                 style = MaterialTheme.typography.bodyMedium
                                             )
+                                        }
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Button(
+                                            onClick = {
+                                                onShowDrilldown(chartId, criteria.xAxisValue)
+                                            }
+                                        ) {
+                                            Text(text = "Show drilldown (${criteria.summaryText})")
                                         }
                                     }
                                 }

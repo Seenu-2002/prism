@@ -1,0 +1,70 @@
+package dev.seenu.prism.ui.detail
+
+import dev.seenu.prism.core.model.ChartConfig
+import dev.seenu.prism.core.model.ChartType
+import dev.seenu.prism.core.model.DataPoint
+import dev.seenu.prism.core.query.Aggregation
+import dev.seenu.prism.core.query.Filter
+import dev.seenu.prism.core.query.FilterOperator
+import dev.seenu.prism.core.query.SortOrder
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class DrilldownCriteriaTest {
+
+    @Test
+    fun fromSelection_appendsXAxisEqualsFilter_afterExistingFilters() {
+        val config = ChartConfig(
+            id = "chart-1",
+            title = "Expenses",
+            chartType = ChartType.BAR,
+            tableName = "transactions",
+            xAxisColumn = "category",
+            yAxisColumn = "amount",
+            aggregation = Aggregation.SUM,
+            filters = listOf(Filter("account_id", FilterOperator.EQUALS, "acc-1"))
+        )
+        val point = DataPoint(label = "Food", value = 320.0)
+
+        val criteria = DrilldownCriteria.fromSelection(config, point)
+
+        assertEquals("category", criteria.xAxisColumn)
+        assertEquals("Food", criteria.xAxisValue)
+        assertEquals("category = Food", criteria.summaryText)
+        assertEquals(
+            listOf(
+                Filter("account_id", FilterOperator.EQUALS, "acc-1"),
+                Filter("category", FilterOperator.EQUALS, "Food")
+            ),
+            criteria.filters
+        )
+    }
+
+    @Test
+    fun toRecordQuery_preservesSortAndPaging_withDrilldownFilters() {
+        val config = ChartConfig(
+            id = "chart-2",
+            title = "Expenses",
+            chartType = ChartType.LINE,
+            tableName = "transactions",
+            xAxisColumn = "category",
+            yAxisColumn = "amount",
+            aggregation = Aggregation.SUM,
+            sortOrder = SortOrder.ASCENDING
+        )
+        val criteria = DrilldownCriteria.fromSelection(
+            chartConfig = config,
+            selectedPoint = DataPoint(label = "Travel", value = 12.0)
+        )
+
+        val query = criteria.toRecordQuery(config, limit = 25, offset = 50)
+
+        assertEquals("transactions", query.tableName)
+        assertEquals(emptyList<String>(), query.selectedColumns)
+        assertEquals(criteria.filters, query.filters)
+        assertEquals("category", query.sortByColumn)
+        assertEquals(true, query.sortAscending)
+        assertEquals(25, query.limit)
+        assertEquals(50, query.offset)
+    }
+}

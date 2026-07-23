@@ -1,10 +1,15 @@
 package dev.seenu.prism.ui.table
 
 import dev.seenu.prism.core.model.ChartConfig
+import dev.seenu.prism.core.query.Filter
 import dev.seenu.prism.core.query.RecordQuery
 import dev.seenu.prism.core.query.SortOrder
 
-internal fun ChartConfig.toTableRecordQuery(limit: Int, offset: Int = 0): RecordQuery {
+internal fun ChartConfig.toTableRecordQuery(
+    limit: Int,
+    offset: Int = 0,
+    filtersOverride: List<Filter> = filters
+): RecordQuery {
     val sortByColumn = when (sortOrder) {
         SortOrder.NONE -> null
         SortOrder.ASCENDING, SortOrder.DESCENDING -> xAxisColumn
@@ -15,7 +20,7 @@ internal fun ChartConfig.toTableRecordQuery(limit: Int, offset: Int = 0): Record
     return RecordQuery(
         tableName = tableName,
         selectedColumns = emptyList(),
-        filters = filters,
+        filters = filtersOverride,
         sortByColumn = sortByColumn,
         sortAscending = sortAscending,
         limit = limit,

@@ -1,5 +1,6 @@
 package dev.seenu.prism.ui.navigation
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
@@ -11,6 +12,7 @@ import androidx.navigation.navArgument
 import dev.seenu.prism.ui.creator.PrismChartCreatorScreen
 import dev.seenu.prism.ui.dashboard.PrismDashboardScreen
 import dev.seenu.prism.ui.detail.PrismChartDetailScreen
+import dev.seenu.prism.ui.detail.PrismDrilldownRecordsScreen
 
 /**
  * Navigation routes for the Prism analytics UI.
@@ -25,6 +27,9 @@ object PrismRoutes {
     /** Chart detail screen for fullscreen viewing and drilldown. */
     const val DETAIL = "prism_detail/{chartId}"
 
+    /** Drilldown records screen for selected chart data point. */
+    const val DRILLDOWN = "prism_drilldown/{chartId}/{xAxisValue}"
+
     /**
      * Builds the detail route for a specific chart.
      *
@@ -32,6 +37,13 @@ object PrismRoutes {
      * @return The navigation route string.
      */
     fun detail(chartId: String) = "prism_detail/$chartId"
+
+    /**
+     * Builds the drilldown route for a selected x-axis value.
+     */
+    fun drilldown(chartId: String, xAxisValue: String): String {
+        return "prism_drilldown/${Uri.encode(chartId)}/${Uri.encode(xAxisValue)}"
+    }
 }
 
 /**
@@ -78,6 +90,25 @@ fun PrismNavHost(
             val chartId = backStackEntry.arguments?.getString("chartId") ?: return@composable
             PrismChartDetailScreen(
                 chartId = chartId,
+                onBack = { navController.popBackStack() },
+                onShowDrilldown = { selectedChartId, selectedXAxisValue ->
+                    navController.navigate(PrismRoutes.drilldown(selectedChartId, selectedXAxisValue))
+                }
+            )
+        }
+
+        composable(
+            route = PrismRoutes.DRILLDOWN,
+            arguments = listOf(
+                navArgument("chartId") { type = NavType.StringType },
+                navArgument("xAxisValue") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val chartId = backStackEntry.arguments?.getString("chartId") ?: return@composable
+            val xAxisValue = backStackEntry.arguments?.getString("xAxisValue") ?: return@composable
+            PrismDrilldownRecordsScreen(
+                chartId = chartId,
+                selectedXAxisValue = xAxisValue,
                 onBack = { navController.popBackStack() }
             )
         }
