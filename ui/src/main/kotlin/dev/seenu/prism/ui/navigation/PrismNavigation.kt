@@ -1,6 +1,7 @@
 package dev.seenu.prism.ui.navigation
 
 import android.util.Log
+import android.util.Base64
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
@@ -13,7 +14,6 @@ import dev.seenu.prism.ui.creator.PrismChartCreatorScreen
 import dev.seenu.prism.ui.dashboard.PrismDashboardScreen
 import dev.seenu.prism.ui.detail.PrismChartDetailScreen
 import dev.seenu.prism.ui.detail.PrismDrilldownRecordsScreen
-import java.util.Base64
 
 /**
  * Navigation routes for the Prism analytics UI.
@@ -31,6 +31,7 @@ object PrismRoutes {
     /** Drilldown records screen for selected chart data point. */
     const val DRILLDOWN = "prism_drilldown/{chartId}/{xAxisValue}/{xAxisIsNull}"
     private const val ROUTE_ARG_ENCODING_PREFIX = "prismb64_"
+    private val ROUTE_ARG_PAYLOAD_REGEX = Regex("^[A-Za-z0-9_-]*$")
 
     /**
      * Builds the detail route for a specific chart.
@@ -48,14 +49,18 @@ object PrismRoutes {
     }
 
     internal fun encodeRouteArg(value: String): String {
-        val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(Charsets.UTF_8))
+        val encoded = Base64.encodeToString(
+            value.toByteArray(Charsets.UTF_8),
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
         return ROUTE_ARG_ENCODING_PREFIX + encoded
     }
 
     internal fun decodeRouteArg(value: String): String {
         require(value.startsWith(ROUTE_ARG_ENCODING_PREFIX))
         val payload = value.removePrefix(ROUTE_ARG_ENCODING_PREFIX)
-        val decodedBytes = Base64.getUrlDecoder().decode(payload)
+        require(ROUTE_ARG_PAYLOAD_REGEX.matches(payload))
+        val decodedBytes = Base64.decode(payload, Base64.URL_SAFE)
         return decodedBytes.toString(Charsets.UTF_8)
     }
 
@@ -146,6 +151,7 @@ fun PrismNavHost(
             val chartId = encodedChartId?.let(PrismRoutes::decodeRouteArgOrNull)
             if (chartId == null) {
                 Log.w("PrismNavigation", "Ignoring drilldown navigation due to malformed chartId arg: '$encodedChartId'")
+                navController.popBackStack()
                 return@composable
             }
             val encodedXAxisValue = backStackEntry.arguments?.getString("xAxisValue")
@@ -155,6 +161,7 @@ fun PrismNavHost(
                     "PrismNavigation",
                     "Ignoring drilldown navigation due to malformed xAxisValue arg: '$encodedXAxisValue'"
                 )
+                navController.popBackStack()
                 return@composable
             }
             val encodedXAxisIsNull = backStackEntry.arguments?.getString("xAxisIsNull")
@@ -164,6 +171,7 @@ fun PrismNavHost(
                     "PrismNavigation",
                     "Ignoring drilldown navigation due to malformed xAxisIsNull arg: '$encodedXAxisIsNull'"
                 )
+                navController.popBackStack()
                 return@composable
             }
             PrismDrilldownRecordsScreen(
