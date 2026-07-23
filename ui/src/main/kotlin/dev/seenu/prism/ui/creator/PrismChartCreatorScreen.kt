@@ -41,13 +41,13 @@ import dev.seenu.prism.core.Prism
 import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartType
 import dev.seenu.prism.core.model.RecordTablePage
-import dev.seenu.prism.core.query.RecordQuery
 import dev.seenu.prism.core.query.Aggregation
 import dev.seenu.prism.core.result.PrismResult
 import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.table.previewTableRecordQuery
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 
 /**
@@ -72,43 +72,45 @@ fun PrismChartCreatorScreen(
     val uiState by viewModel.uiState.collectAsState()
     val chartTheme = LocalPrismChartTheme.current
     var tablePreviewPage by remember { mutableStateOf<RecordTablePage?>(null) }
+    var tablePreviewErrorMessage by remember { mutableStateOf<String?>(null) }
     var isTablePreviewLoading by remember { mutableStateOf(false) }
 
     LaunchedEffect(
         uiState.chartType,
-        uiState.selectedTable?.tableName,
-        uiState.selectedXColumn?.columnName,
-        uiState.selectedYColumn?.columnName
+        uiState.selectedTable?.tableName
     ) {
         if (uiState.chartType != ChartType.TABLE) {
             tablePreviewPage = null
+            tablePreviewErrorMessage = null
             isTablePreviewLoading = false
             return@LaunchedEffect
         }
 
         val table = uiState.selectedTable ?: run {
             tablePreviewPage = null
+            tablePreviewErrorMessage = "Select a table to preview records"
             isTablePreviewLoading = false
             return@LaunchedEffect
         }
 
         isTablePreviewLoading = true
-        val selectedColumns = listOfNotNull(
-            uiState.selectedXColumn?.columnName,
-            uiState.selectedYColumn?.columnName
-        ).distinct()
-
         when (
             val result = Prism.dataSource.queryRecords(
-                RecordQuery(
+                previewTableRecordQuery(
                     tableName = table.tableName,
-                    selectedColumns = selectedColumns,
                     limit = TABLE_PREVIEW_LIMIT
                 )
             )
         ) {
-            is PrismResult.Success -> tablePreviewPage = result.data
-            is PrismResult.Error -> tablePreviewPage = null
+            is PrismResult.Success -> {
+                tablePreviewPage = result.data
+                tablePreviewErrorMessage = null
+            }
+
+            is PrismResult.Error -> {
+                tablePreviewPage = null
+                tablePreviewErrorMessage = result.exception.message ?: "Unable to load table preview"
+            }
         }
 
         isTablePreviewLoading = false
@@ -128,7 +130,6 @@ fun PrismChartCreatorScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Title
             OutlinedTextField(
                 value = uiState.title,
                 onValueChange = { viewModel.setTitle(it) },
@@ -136,7 +137,6 @@ fun PrismChartCreatorScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Table selection
             Text("Select Table", style = MaterialTheme.typography.titleSmall)
             uiState.availableTables.forEach { table ->
                 Card(
@@ -156,7 +156,6 @@ fun PrismChartCreatorScreen(
                 }
             }
 
-            // Column selection (shown when table is selected)
             uiState.selectedTable?.let { table ->
                 Text("X-Axis Column", style = MaterialTheme.typography.titleSmall)
                 table.columns.forEach { column ->
@@ -187,7 +186,6 @@ fun PrismChartCreatorScreen(
                 }
             }
 
-            // Chart type selection
             Text("Chart Type", style = MaterialTheme.typography.titleSmall)
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 ChartType.entries.forEachIndexed { index, type ->
@@ -201,7 +199,6 @@ fun PrismChartCreatorScreen(
                 }
             }
 
-            // Aggregation selection
             Text("Aggregation", style = MaterialTheme.typography.titleSmall)
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 val aggregations = listOf(Aggregation.COUNT, Aggregation.SUM, Aggregation.AVG)
@@ -216,7 +213,6 @@ fun PrismChartCreatorScreen(
                 }
             }
 
-            // Preview and Save buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -229,25 +225,58 @@ fun PrismChartCreatorScreen(
                 }
             }
 
-            // Preview chart
             if (uiState.chartType == ChartType.TABLE) {
-                when {
-                    isTablePreviewLoading -> {
-                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                ) {
+                    when {
+                        isTablePreviewLoading -> {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator()
+                            }
                         }
-                    }
-                    tablePreviewPage != null -> {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(220.dp)
-                        ) {
+
+                        tablePreviewErrorMessage != null -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = tablePreviewErrorMessage ?: "Unable to load table preview",
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+
+                        tablePreviewPage != null -> {
                             tablePreviewPage?.let {
                                 PrismTableChart(
                                     page = it,
                                     modifier = Modifier.fillMaxSize(),
                                     theme = chartTheme
+                                )
+                            }
+                        }
+
+                        else -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "No table data available",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -272,7 +301,6 @@ fun PrismChartCreatorScreen(
                 }
             }
 
-            // Cancel button
             OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
                 Text("Cancel")
             }

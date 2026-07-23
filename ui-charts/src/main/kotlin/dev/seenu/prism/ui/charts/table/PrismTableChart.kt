@@ -1,16 +1,17 @@
 package dev.seenu.prism.ui.charts.table
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -25,8 +26,8 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
 /**
  * Renders a stateless, scrollable table chart from a [RecordTablePage].
  *
- * Rows are rendered with [LazyColumn] to support large datasets efficiently,
- * while each row uses [LazyRow] so wide tables can scroll horizontally.
+ * Rows are rendered with [LazyColumn] to support large datasets efficiently.
+ * Header and row cells share one horizontal scroll state to keep them aligned.
  *
  * @param page Paged record result to render.
  * @param modifier Optional modifier for sizing and positioning.
@@ -47,10 +48,12 @@ fun PrismTableChart(
                 .background(theme.backgroundColor)
                 .padding(16.dp)
         ) {
-            BasicText(text = "No columns", style = theme.labelStyle)
+            BasicText(text = "No columns available", style = theme.labelStyle)
         }
         return
     }
+
+    val horizontalScrollState = rememberScrollState()
 
     LazyColumn(
         modifier = modifier
@@ -62,7 +65,9 @@ fun PrismTableChart(
                 values = page.columns,
                 minCellWidth = minCellWidth,
                 theme = theme,
-                isHeader = true
+                horizontalScrollState = horizontalScrollState,
+                isHeader = true,
+                scrollTag = TABLE_HEADER_SCROLL_TAG
             )
 
             Box(
@@ -73,16 +78,34 @@ fun PrismTableChart(
             )
         }
 
+        if (page.rows.isEmpty()) {
+            item(key = "empty") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                ) {
+                    BasicText(
+                        text = "No records found",
+                        style = theme.labelStyle,
+                        modifier = Modifier.testTag(TABLE_EMPTY_MESSAGE_TAG)
+                    )
+                }
+            }
+        }
+
         itemsIndexed(
             items = page.rows,
             key = { index, _ -> "row-${page.offset + index}" }
-        ) { _, row ->
+        ) { index, row ->
             val values = page.columns.map { column -> row[column] ?: "—" }
             TableRow(
                 values = values,
                 minCellWidth = minCellWidth,
                 theme = theme,
-                isHeader = false
+                horizontalScrollState = horizontalScrollState,
+                isHeader = false,
+                scrollTag = "$TABLE_ROW_SCROLL_TAG_PREFIX$index"
             )
 
             Box(
@@ -100,15 +123,22 @@ private fun TableRow(
     values: List<String>,
     minCellWidth: Dp,
     theme: ChartTheme,
-    isHeader: Boolean
+    horizontalScrollState: androidx.compose.foundation.ScrollState,
+    isHeader: Boolean,
+    scrollTag: String?
 ) {
-    LazyRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(theme.backgroundColor)
-            .padding(horizontal = 8.dp, vertical = if (isHeader) 10.dp else 8.dp)
-    ) {
-        items(values) { value ->
+    var rowModifier = Modifier
+        .fillMaxWidth()
+        .horizontalScroll(horizontalScrollState)
+        .background(theme.backgroundColor)
+        .padding(horizontal = 8.dp, vertical = if (isHeader) 10.dp else 8.dp)
+
+    if (scrollTag != null) {
+        rowModifier = rowModifier.testTag(scrollTag)
+    }
+
+    Row(modifier = rowModifier) {
+        values.forEach { value ->
             BasicText(
                 text = value,
                 style = if (isHeader) theme.titleStyle else theme.labelStyle,
@@ -123,3 +153,6 @@ private fun TableRow(
 }
 
 internal const val TABLE_ROWS_TAG = "prism_table_rows"
+internal const val TABLE_HEADER_SCROLL_TAG = "prism_table_header_scroll"
+internal const val TABLE_ROW_SCROLL_TAG_PREFIX = "prism_table_row_scroll_"
+internal const val TABLE_EMPTY_MESSAGE_TAG = "prism_table_empty_message"

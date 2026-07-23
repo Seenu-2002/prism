@@ -33,13 +33,12 @@ import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.ChartType
 import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.core.model.RecordTablePage
-import dev.seenu.prism.core.query.RecordQuery
-import dev.seenu.prism.core.query.SortOrder
 import dev.seenu.prism.core.result.PrismResult
 import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.table.toTableRecordQuery
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 import kotlinx.coroutines.flow.first
 
@@ -73,7 +72,6 @@ fun PrismChartDetailScreen(
         val logger = Prism.logger
         logger.debug(TAG, "Loading chart detail for id='$chartId'")
 
-        // Resolve ChartConfig from the store
         val foundConfig = Prism.configStore.getChartConfigs().first()
             .firstOrNull { it.id == chartId }
 
@@ -87,25 +85,38 @@ fun PrismChartDetailScreen(
         logger.debug(TAG, "Config resolved: '${foundConfig.title}' (type=${foundConfig.chartType})")
 
         if (foundConfig.chartType == ChartType.TABLE) {
-            when (val result = Prism.dataSource.queryRecords(foundConfig.toRecordQuery(TABLE_DETAIL_LIMIT))) {
+            when (val result = Prism.dataSource.queryRecords(foundConfig.toTableRecordQuery(TABLE_DETAIL_LIMIT))) {
                 is PrismResult.Success -> {
                     logger.info(TAG, "Table detail loaded: ${result.data.rows.size} rows for '${foundConfig.title}'")
                     tablePage = result.data
+                    errorMessage = null
                 }
+
                 is PrismResult.Error -> {
-                    logger.error(TAG, "Failed to load table detail for '${foundConfig.title}': ${result.exception.message}")
-                    errorMessage = result.exception.message
+                    logger.error(
+                        TAG,
+                        "Failed to load table detail for '${foundConfig.title}': ${result.exception.message}"
+                    )
+                    errorMessage = result.exception.message ?: "Unable to load table data"
                 }
             }
         } else {
             when (val result = Prism.dataSource.executeQuery(foundConfig)) {
                 is PrismResult.Success -> {
-                    logger.info(TAG, "Chart detail loaded: ${result.data.dataPoints.size} data points for '${foundConfig.title}'")
+                    logger.info(
+                        TAG,
+                        "Chart detail loaded: ${result.data.dataPoints.size} data points for '${foundConfig.title}'"
+                    )
                     chartData = result.data
+                    errorMessage = null
                 }
+
                 is PrismResult.Error -> {
-                    logger.error(TAG, "Failed to load chart detail for '${foundConfig.title}': ${result.exception.message}")
-                    errorMessage = result.exception.message
+                    logger.error(
+                        TAG,
+                        "Failed to load chart detail for '${foundConfig.title}': ${result.exception.message}"
+                    )
+                    errorMessage = result.exception.message ?: "Unable to load chart data"
                 }
             }
         }
@@ -148,6 +159,7 @@ fun PrismChartDetailScreen(
                         CircularProgressIndicator()
                     }
                 }
+
                 errorMessage != null -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -160,6 +172,7 @@ fun PrismChartDetailScreen(
                         )
                     }
                 }
+
                 else -> {
                     val currentConfig = config
                     val currentData = chartData
@@ -179,6 +192,7 @@ fun PrismChartDetailScreen(
                                         onDataPointClick = onPointClick
                                     )
                                 }
+
                                 ChartType.BAR -> currentData?.let {
                                     PrismBarChart(
                                         data = it,
@@ -187,6 +201,7 @@ fun PrismChartDetailScreen(
                                         onDataPointClick = onPointClick
                                     )
                                 }
+
                                 ChartType.PIE -> currentData?.let {
                                     PrismPieChart(
                                         data = it,
@@ -195,12 +210,26 @@ fun PrismChartDetailScreen(
                                         onDataPointClick = onPointClick
                                     )
                                 }
-                                ChartType.TABLE -> currentTablePage?.let {
-                                    PrismTableChart(
-                                        page = it,
-                                        modifier = Modifier.fillMaxSize(),
-                                        theme = chartTheme
-                                    )
+
+                                ChartType.TABLE -> {
+                                    if (currentTablePage != null) {
+                                        PrismTableChart(
+                                            page = currentTablePage,
+                                            modifier = Modifier.fillMaxSize(),
+                                            theme = chartTheme
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "No table data available",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -238,22 +267,3 @@ fun PrismChartDetailScreen(
 
 private const val TAG = "ChartDetailScreen"
 private const val TABLE_DETAIL_LIMIT = 100
-
-private fun ChartConfig.toRecordQuery(limit: Int): RecordQuery {
-    val sortBy = when (sortOrder) {
-        SortOrder.NONE -> null
-        SortOrder.ASCENDING, SortOrder.DESCENDING -> xAxisColumn
-        SortOrder.VALUE_ASCENDING, SortOrder.VALUE_DESCENDING -> yAxisColumn
-    }
-    val sortAscending = sortOrder != SortOrder.DESCENDING && sortOrder != SortOrder.VALUE_DESCENDING
-
-    return RecordQuery(
-        tableName = tableName,
-        selectedColumns = listOf(xAxisColumn, yAxisColumn).distinct(),
-        filters = filters,
-        sortByColumn = sortBy,
-        sortAscending = sortAscending,
-        limit = limit,
-        offset = 0
-    )
-}
