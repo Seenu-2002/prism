@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -26,17 +27,27 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.seenu.prism.core.Prism
 import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartType
+import dev.seenu.prism.core.model.RecordTablePage
+import dev.seenu.prism.core.query.RecordQuery
 import dev.seenu.prism.core.query.Aggregation
+import dev.seenu.prism.core.result.PrismResult
 import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
+import dev.seenu.prism.ui.charts.table.PrismTableChart
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 
 /**
@@ -60,6 +71,48 @@ fun PrismChartCreatorScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val chartTheme = LocalPrismChartTheme.current
+    var tablePreviewPage by remember { mutableStateOf<RecordTablePage?>(null) }
+    var isTablePreviewLoading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(
+        uiState.chartType,
+        uiState.selectedTable?.tableName,
+        uiState.selectedXColumn?.columnName,
+        uiState.selectedYColumn?.columnName
+    ) {
+        if (uiState.chartType != ChartType.TABLE) {
+            tablePreviewPage = null
+            isTablePreviewLoading = false
+            return@LaunchedEffect
+        }
+
+        val table = uiState.selectedTable ?: run {
+            tablePreviewPage = null
+            isTablePreviewLoading = false
+            return@LaunchedEffect
+        }
+
+        isTablePreviewLoading = true
+        val selectedColumns = listOfNotNull(
+            uiState.selectedXColumn?.columnName,
+            uiState.selectedYColumn?.columnName
+        ).distinct()
+
+        when (
+            val result = Prism.dataSource.queryRecords(
+                RecordQuery(
+                    tableName = table.tableName,
+                    selectedColumns = selectedColumns,
+                    limit = TABLE_PREVIEW_LIMIT
+                )
+            )
+        ) {
+            is PrismResult.Success -> tablePreviewPage = result.data
+            is PrismResult.Error -> tablePreviewPage = null
+        }
+
+        isTablePreviewLoading = false
+    }
 
     Scaffold(
         modifier = modifier,
@@ -177,17 +230,43 @@ fun PrismChartCreatorScreen(
             }
 
             // Preview chart
-            uiState.previewData?.let { data ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                ) {
-                    Box(modifier = Modifier.padding(8.dp)) {
-                        when (uiState.chartType) {
-                            ChartType.LINE -> PrismLineChart(data = data, theme = chartTheme)
-                            ChartType.BAR -> PrismBarChart(data = data, theme = chartTheme)
-                            ChartType.PIE -> PrismPieChart(data = data, theme = chartTheme)
+            if (uiState.chartType == ChartType.TABLE) {
+                when {
+                    isTablePreviewLoading -> {
+                        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                    tablePreviewPage != null -> {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(220.dp)
+                        ) {
+                            tablePreviewPage?.let {
+                                PrismTableChart(
+                                    page = it,
+                                    modifier = Modifier.fillMaxSize(),
+                                    theme = chartTheme
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                uiState.previewData?.let { data ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                    ) {
+                        Box(modifier = Modifier.padding(8.dp)) {
+                            when (uiState.chartType) {
+                                ChartType.LINE -> PrismLineChart(data = data, theme = chartTheme)
+                                ChartType.BAR -> PrismBarChart(data = data, theme = chartTheme)
+                                ChartType.PIE -> PrismPieChart(data = data, theme = chartTheme)
+                                ChartType.TABLE -> Unit
+                            }
                         }
                     }
                 }
@@ -202,3 +281,5 @@ fun PrismChartCreatorScreen(
         }
     }
 }
+
+private const val TABLE_PREVIEW_LIMIT = 20

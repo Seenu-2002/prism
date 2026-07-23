@@ -32,10 +32,14 @@ import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.ChartType
 import dev.seenu.prism.core.model.DataPoint
+import dev.seenu.prism.core.model.RecordTablePage
+import dev.seenu.prism.core.query.RecordQuery
+import dev.seenu.prism.core.query.SortOrder
 import dev.seenu.prism.core.result.PrismResult
 import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
+import dev.seenu.prism.ui.charts.table.PrismTableChart
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 import kotlinx.coroutines.flow.first
 
@@ -60,6 +64,7 @@ fun PrismChartDetailScreen(
     val chartTheme = LocalPrismChartTheme.current
     var config by remember { mutableStateOf<ChartConfig?>(null) }
     var chartData by remember { mutableStateOf<ChartData?>(null) }
+    var tablePage by remember { mutableStateOf<RecordTablePage?>(null) }
     var selectedPoint by remember { mutableStateOf<DataPoint?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -81,14 +86,27 @@ fun PrismChartDetailScreen(
         config = foundConfig
         logger.debug(TAG, "Config resolved: '${foundConfig.title}' (type=${foundConfig.chartType})")
 
-        when (val result = Prism.dataSource.executeQuery(foundConfig)) {
-            is PrismResult.Success -> {
-                logger.info(TAG, "Chart detail loaded: ${result.data.dataPoints.size} data points for '${foundConfig.title}'")
-                chartData = result.data
+        if (foundConfig.chartType == ChartType.TABLE) {
+            when (val result = Prism.dataSource.queryRecords(foundConfig.toRecordQuery(TABLE_DETAIL_LIMIT))) {
+                is PrismResult.Success -> {
+                    logger.info(TAG, "Table detail loaded: ${result.data.rows.size} rows for '${foundConfig.title}'")
+                    tablePage = result.data
+                }
+                is PrismResult.Error -> {
+                    logger.error(TAG, "Failed to load table detail for '${foundConfig.title}': ${result.exception.message}")
+                    errorMessage = result.exception.message
+                }
             }
-            is PrismResult.Error -> {
-                logger.error(TAG, "Failed to load chart detail for '${foundConfig.title}': ${result.exception.message}")
-                errorMessage = result.exception.message
+        } else {
+            when (val result = Prism.dataSource.executeQuery(foundConfig)) {
+                is PrismResult.Success -> {
+                    logger.info(TAG, "Chart detail loaded: ${result.data.dataPoints.size} data points for '${foundConfig.title}'")
+                    chartData = result.data
+                }
+                is PrismResult.Error -> {
+                    logger.error(TAG, "Failed to load chart detail for '${foundConfig.title}': ${result.exception.message}")
+                    errorMessage = result.exception.message
+                }
             }
         }
         isLoading = false
@@ -145,52 +163,68 @@ fun PrismChartDetailScreen(
                 else -> {
                     val currentConfig = config
                     val currentData = chartData
-                    if (currentConfig != null && currentData != null) {
+                    val currentTablePage = tablePage
+                    if (currentConfig != null) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
                         ) {
                             when (currentConfig.chartType) {
-                                ChartType.LINE -> PrismLineChart(
-                                    data = currentData,
-                                    theme = chartTheme,
-                                    selectedDataPoint = selectedPoint,
-                                    onDataPointClick = onPointClick
-                                )
-                                ChartType.BAR -> PrismBarChart(
-                                    data = currentData,
-                                    theme = chartTheme,
-                                    selectedDataPoint = selectedPoint,
-                                    onDataPointClick = onPointClick
-                                )
-                                ChartType.PIE -> PrismPieChart(
-                                    data = currentData,
-                                    theme = chartTheme,
-                                    selectedDataPoint = selectedPoint,
-                                    onDataPointClick = onPointClick
-                                )
+                                ChartType.LINE -> currentData?.let {
+                                    PrismLineChart(
+                                        data = it,
+                                        theme = chartTheme,
+                                        selectedDataPoint = selectedPoint,
+                                        onDataPointClick = onPointClick
+                                    )
+                                }
+                                ChartType.BAR -> currentData?.let {
+                                    PrismBarChart(
+                                        data = it,
+                                        theme = chartTheme,
+                                        selectedDataPoint = selectedPoint,
+                                        onDataPointClick = onPointClick
+                                    )
+                                }
+                                ChartType.PIE -> currentData?.let {
+                                    PrismPieChart(
+                                        data = it,
+                                        theme = chartTheme,
+                                        selectedDataPoint = selectedPoint,
+                                        onDataPointClick = onPointClick
+                                    )
+                                }
+                                ChartType.TABLE -> currentTablePage?.let {
+                                    PrismTableChart(
+                                        page = it,
+                                        modifier = Modifier.fillMaxSize(),
+                                        theme = chartTheme
+                                    )
+                                }
                             }
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        selectedPoint?.let { point ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Text(
-                                        text = "Selected: ${point.label}",
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                    Text(
-                                        text = "Value: ${point.value}",
-                                        style = MaterialTheme.typography.bodyLarge
-                                    )
-                                    point.metadata.forEach { (key, value) ->
+                        if (currentConfig.chartType != ChartType.TABLE) {
+                            selectedPoint?.let { point ->
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
                                         Text(
-                                            text = "$key: $value",
-                                            style = MaterialTheme.typography.bodyMedium
+                                            text = "Selected: ${point.label}",
+                                            style = MaterialTheme.typography.titleMedium
                                         )
+                                        Text(
+                                            text = "Value: ${point.value}",
+                                            style = MaterialTheme.typography.bodyLarge
+                                        )
+                                        point.metadata.forEach { (key, value) ->
+                                            Text(
+                                                text = "$key: $value",
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -203,3 +237,23 @@ fun PrismChartDetailScreen(
 }
 
 private const val TAG = "ChartDetailScreen"
+private const val TABLE_DETAIL_LIMIT = 100
+
+private fun ChartConfig.toRecordQuery(limit: Int): RecordQuery {
+    val sortBy = when (sortOrder) {
+        SortOrder.NONE -> null
+        SortOrder.ASCENDING, SortOrder.DESCENDING -> xAxisColumn
+        SortOrder.VALUE_ASCENDING, SortOrder.VALUE_DESCENDING -> yAxisColumn
+    }
+    val sortAscending = sortOrder != SortOrder.DESCENDING && sortOrder != SortOrder.VALUE_DESCENDING
+
+    return RecordQuery(
+        tableName = tableName,
+        selectedColumns = listOf(xAxisColumn, yAxisColumn).distinct(),
+        filters = filters,
+        sortByColumn = sortBy,
+        sortAscending = sortAscending,
+        limit = limit,
+        offset = 0
+    )
+}
