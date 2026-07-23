@@ -59,4 +59,38 @@ class PrismRoutesTest {
         assertEquals(null, PrismRoutes.decodeBooleanRouteArgOrNull("plain-text"))
         assertEquals(null, PrismRoutes.decodeBooleanRouteArgOrNull(PrismRoutes.encodeRouteArg("maybe")))
     }
+
+    @Test
+    fun recoverFromMalformedRoute_navigatesToDashboard_whenPopBackStackFails() {
+        var popBackStackCalled = 0
+        var navigateToDashboardCalled = 0
+
+        PrismRoutes.recoverFromMalformedRoute(
+            popBackStack = {
+                popBackStackCalled++
+                false
+            },
+            navigateToDashboard = { navigateToDashboardCalled++ }
+        )
+
+        assertEquals(1, popBackStackCalled)
+        assertEquals(1, navigateToDashboardCalled)
+    }
+
+    @Test
+    fun recoverFromMalformedRoute_doesNotNavigateToDashboard_whenPopBackStackSucceeds() {
+        var popBackStackCalled = 0
+        var navigateToDashboardCalled = 0
+
+        PrismRoutes.recoverFromMalformedRoute(
+            popBackStack = {
+                popBackStackCalled++
+                true
+            },
+            navigateToDashboard = { navigateToDashboardCalled++ }
+        )
+
+        assertEquals(1, popBackStackCalled)
+        assertEquals(0, navigateToDashboardCalled)
+    }
 }

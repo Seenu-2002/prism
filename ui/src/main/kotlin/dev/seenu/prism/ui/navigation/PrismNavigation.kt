@@ -78,6 +78,15 @@ object PrismRoutes {
             else -> null
         }
     }
+
+    internal fun recoverFromMalformedRoute(
+        popBackStack: () -> Boolean,
+        navigateToDashboard: () -> Unit
+    ) {
+        if (!popBackStack()) {
+            navigateToDashboard()
+        }
+    }
 }
 
 /**
@@ -121,9 +130,19 @@ fun PrismNavHost(
             route = PrismRoutes.DETAIL,
             arguments = listOf(navArgument("chartId") { type = NavType.StringType })
         ) { backStackEntry ->
-            val chartId = backStackEntry.arguments?.getString("chartId")
-                ?.let(PrismRoutes::decodeRouteArgOrNull)
-                ?: return@composable
+            val encodedChartId = backStackEntry.arguments?.getString("chartId")
+            val chartId = encodedChartId?.let(PrismRoutes::decodeRouteArgOrNull)
+            if (chartId.isNullOrBlank()) {
+                Log.w(
+                    "PrismNavigation",
+                    "Ignoring detail navigation due to malformed chartId arg: '$encodedChartId'"
+                )
+                PrismRoutes.recoverFromMalformedRoute(
+                    popBackStack = { navController.popBackStack() },
+                    navigateToDashboard = { navController.navigate(PrismRoutes.DASHBOARD) }
+                )
+                return@composable
+            }
             PrismChartDetailScreen(
                 chartId = chartId,
                 onBack = { navController.popBackStack() },
