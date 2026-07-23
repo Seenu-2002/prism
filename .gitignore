@@ -17,6 +17,7 @@ local.properties
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
 /.idea/material_theme_project_new.xml
+.worktrees/
 
 # Native
 .externalNativeBuild
