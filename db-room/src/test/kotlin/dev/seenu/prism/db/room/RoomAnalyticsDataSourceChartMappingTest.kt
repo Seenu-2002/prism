@@ -98,10 +98,15 @@ class RoomAnalyticsDataSourceChartMappingTest {
         val result = dataSource.executeQuery(config)
 
         val chartData = (result as PrismResult.Success).data
-        assertTrue(chartData.dataPoints.all { it.metadata.containsKey("category") })
-        val dataByRawXAxis = chartData.dataPoints.associateBy { it.metadata.getValue("category") }
-        assertEquals(2.0, dataByRawXAxis.getValue(DataPointMetadata.SQL_NULL_SENTINEL).value, 0.0)
-        assertEquals(1.0, dataByRawXAxis.getValue("").value, 0.0)
-        assertEquals(1.0, dataByRawXAxis.getValue("food").value, 0.0)
+        val nullMarkerKey = DataPointMetadata.nullMarkerKey("category")
+        val nullPoint = chartData.dataPoints.first { it.metadata.containsKey(nullMarkerKey) }
+        assertTrue(nullPoint.metadata.containsKey(nullMarkerKey))
+        assertTrue(!nullPoint.metadata.containsKey("category"))
+        assertEquals(2.0, nullPoint.value, 0.0)
+
+        val nonNullPoints = chartData.dataPoints.filter { !it.metadata.containsKey(nullMarkerKey) }
+            .associateBy { it.metadata.getValue("category") }
+        assertEquals(1.0, nonNullPoints.getValue("").value, 0.0)
+        assertEquals(1.0, nonNullPoints.getValue("food").value, 0.0)
     }
 }

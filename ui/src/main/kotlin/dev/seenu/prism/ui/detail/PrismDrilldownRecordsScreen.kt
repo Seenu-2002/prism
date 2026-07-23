@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.first
 fun PrismDrilldownRecordsScreen(
     chartId: String,
     selectedXAxisValue: String,
+    selectedXAxisIsNull: Boolean = false,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -63,7 +64,7 @@ fun PrismDrilldownRecordsScreen(
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(chartId, selectedXAxisValue) {
+    LaunchedEffect(chartId, selectedXAxisValue, selectedXAxisIsNull) {
         isLoading = true
         page = null
         val foundConfig = Prism.configStore.getChartConfigs().first().firstOrNull { it.id == chartId }
@@ -77,7 +78,7 @@ fun PrismDrilldownRecordsScreen(
         }
 
         chartConfig = foundConfig
-        criteria = DrilldownCriteria.fromXAxisValue(foundConfig, selectedXAxisValue)
+        criteria = DrilldownCriteria.fromXAxisValue(foundConfig, selectedXAxisValue, selectedXAxisIsNull)
         offset = 0
         errorMessage = null
     }

@@ -60,7 +60,7 @@ import kotlinx.coroutines.flow.first
 fun PrismChartDetailScreen(
     chartId: String,
     onBack: () -> Unit,
-    onShowDrilldown: (chartId: String, selectedXAxisValue: String) -> Unit = { _, _ -> },
+    onShowDrilldown: (chartId: String, selectedXAxisValue: String, selectedXAxisIsNull: Boolean) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val chartTheme = LocalPrismChartTheme.current
@@ -263,7 +263,7 @@ fun PrismChartDetailScreen(
                                         Spacer(modifier = Modifier.height(12.dp))
                                         Button(
                                             onClick = {
-                                                onShowDrilldown(chartId, criteria.xAxisValue)
+                                                onShowDrilldown(chartId, criteria.xAxisValue, criteria.isXAxisNull)
                                             }
                                         ) {
                                             Text(text = "Show drilldown (${criteria.summaryText})")

@@ -14,16 +14,16 @@ class PrismRoutesTest {
         val route = PrismRoutes.drilldown(chartId, xAxisValue)
         val encodedArgs = route.removePrefix("prism_drilldown/").split("/")
 
-        assertEquals(2, encodedArgs.size)
+        assertEquals(3, encodedArgs.size)
 
         val decodedChartId = PrismRoutes.decodeRouteArg(encodedArgs[0])
         val decodedXAxisValue = PrismRoutes.decodeRouteArg(encodedArgs[1])
+        val decodedXAxisIsNull = PrismRoutes.decodeBooleanRouteArgOrNull(encodedArgs[2])
 
         assertEquals(chartId, decodedChartId)
         assertEquals(xAxisValue, decodedXAxisValue)
-        assertTrue(route.contains("%2F"))
-        assertTrue(route.contains("%3F"))
-        assertTrue(route.contains("%25"))
+        assertEquals(false, decodedXAxisIsNull)
+        assertTrue(encodedArgs.all { it.startsWith("prismb64_") })
     }
 
     @Test
@@ -31,15 +31,32 @@ class PrismRoutesTest {
         val route = PrismRoutes.drilldown("chart-id", "")
         val encodedArgs = route.removePrefix("prism_drilldown/").split("/")
 
-        assertEquals(2, encodedArgs.size)
+        assertEquals(3, encodedArgs.size)
         assertEquals("chart-id", PrismRoutes.decodeRouteArg(encodedArgs[0]))
         assertEquals("", PrismRoutes.decodeRouteArg(encodedArgs[1]))
+        assertEquals(false, PrismRoutes.decodeBooleanRouteArgOrNull(encodedArgs[2]))
     }
 
     @Test
-    fun decodeRouteArgOrNull_returnsNull_forMalformedPercentEncoding() {
-        assertEquals(null, PrismRoutes.decodeRouteArgOrNull("%"))
-        assertEquals(null, PrismRoutes.decodeRouteArgOrNull("%2"))
-        assertEquals(null, PrismRoutes.decodeRouteArgOrNull("%GG"))
+    fun drilldownRoute_roundTripsNullXAxisMarker() {
+        val route = PrismRoutes.drilldown("chart-id", "", true)
+        val encodedArgs = route.removePrefix("prism_drilldown/").split("/")
+
+        assertEquals(3, encodedArgs.size)
+        assertEquals("chart-id", PrismRoutes.decodeRouteArg(encodedArgs[0]))
+        assertEquals("", PrismRoutes.decodeRouteArg(encodedArgs[1]))
+        assertEquals(true, PrismRoutes.decodeBooleanRouteArgOrNull(encodedArgs[2]))
+    }
+
+    @Test
+    fun decodeRouteArgOrNull_returnsNull_forMalformedEncodedValues() {
+        assertEquals(null, PrismRoutes.decodeRouteArgOrNull("plain-text"))
+        assertEquals(null, PrismRoutes.decodeRouteArgOrNull("prismb64_@@@"))
+    }
+
+    @Test
+    fun decodeBooleanRouteArgOrNull_returnsNull_forInvalidBooleanPayload() {
+        assertEquals(null, PrismRoutes.decodeBooleanRouteArgOrNull("plain-text"))
+        assertEquals(null, PrismRoutes.decodeBooleanRouteArgOrNull(PrismRoutes.encodeRouteArg("maybe")))
     }
 }

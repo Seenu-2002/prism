@@ -11,10 +11,11 @@ import dev.seenu.prism.ui.table.toTableRecordQuery
 internal data class DrilldownCriteria(
     val xAxisColumn: String,
     val xAxisValue: String,
+    val isXAxisNull: Boolean,
     val filters: List<Filter>
 ) {
     val summaryText: String
-        get() = if (xAxisValue == DataPointMetadata.SQL_NULL_SENTINEL) {
+        get() = if (isXAxisNull) {
             "$xAxisColumn is null"
         } else if (xAxisValue.isEmpty()) {
             "$xAxisColumn = \"\""
@@ -32,18 +33,29 @@ internal data class DrilldownCriteria(
 
     companion object {
         fun fromSelection(chartConfig: ChartConfig, selectedPoint: DataPoint): DrilldownCriteria {
-            val selectedValue = selectedPoint.metadata[chartConfig.xAxisColumn]
-                ?: selectedPoint.label
-                ?: ""
-            return fromXAxisValue(chartConfig, selectedValue)
+            val isNullSelection = selectedPoint.metadata.containsKey(
+                DataPointMetadata.nullMarkerKey(chartConfig.xAxisColumn)
+            )
+            val selectedValue = if (isNullSelection) {
+                ""
+            } else {
+                selectedPoint.metadata[chartConfig.xAxisColumn]
+                    ?: selectedPoint.label
+                    ?: ""
+            }
+            return fromXAxisValue(chartConfig, selectedValue, isNullSelection)
         }
 
-        fun fromXAxisValue(chartConfig: ChartConfig, xAxisValue: String): DrilldownCriteria {
-            val xAxisFilter = if (xAxisValue == DataPointMetadata.SQL_NULL_SENTINEL) {
+        fun fromXAxisValue(
+            chartConfig: ChartConfig,
+            xAxisValue: String,
+            isXAxisNull: Boolean = false
+        ): DrilldownCriteria {
+            val xAxisFilter = if (isXAxisNull) {
                 Filter(
                     column = chartConfig.xAxisColumn,
                     operator = FilterOperator.IS_NULL,
-                    value = DataPointMetadata.SQL_NULL_SENTINEL
+                    value = ""
                 )
             } else {
                 Filter(
@@ -55,6 +67,7 @@ internal data class DrilldownCriteria(
             return DrilldownCriteria(
                 xAxisColumn = chartConfig.xAxisColumn,
                 xAxisValue = xAxisValue,
+                isXAxisNull = isXAxisNull,
                 filters = chartConfig.filters + xAxisFilter
             )
         }

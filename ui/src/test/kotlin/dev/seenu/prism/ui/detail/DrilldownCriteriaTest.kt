@@ -108,17 +108,18 @@ class DrilldownCriteriaTest {
             aggregation = Aggregation.SUM
         )
         val point = DataPoint(
-            label = " ",
+            label = "__prism_internal__null__category",
             value = 40.0,
-            metadata = mapOf("category" to DataPointMetadata.SQL_NULL_SENTINEL)
+            metadata = mapOf(DataPointMetadata.nullMarkerKey("category") to "1")
         )
 
         val criteria = DrilldownCriteria.fromSelection(config, point)
 
-        assertEquals(DataPointMetadata.SQL_NULL_SENTINEL, criteria.xAxisValue)
+        assertEquals("", criteria.xAxisValue)
+        assertEquals(true, criteria.isXAxisNull)
         assertEquals("category is null", criteria.summaryText)
         assertEquals(
-            listOf(Filter("category", FilterOperator.IS_NULL, DataPointMetadata.SQL_NULL_SENTINEL)),
+            listOf(Filter("category", FilterOperator.IS_NULL, "")),
             criteria.filters
         )
     }
@@ -146,6 +147,28 @@ class DrilldownCriteriaTest {
         assertEquals("category = \"\"", criteria.summaryText)
         assertEquals(
             listOf(Filter("category", FilterOperator.EQUALS, "")),
+            criteria.filters
+        )
+    }
+
+    @Test
+    fun fromXAxisValue_usesIsNullFilter_whenMarkedAsNull() {
+        val config = ChartConfig(
+            id = "chart-6",
+            title = "Expenses",
+            chartType = ChartType.BAR,
+            tableName = "transactions",
+            xAxisColumn = "category",
+            yAxisColumn = "amount",
+            aggregation = Aggregation.SUM
+        )
+
+        val criteria = DrilldownCriteria.fromXAxisValue(config, xAxisValue = "", isXAxisNull = true)
+
+        assertEquals(true, criteria.isXAxisNull)
+        assertEquals("category is null", criteria.summaryText)
+        assertEquals(
+            listOf(Filter("category", FilterOperator.IS_NULL, "")),
             criteria.filters
         )
     }

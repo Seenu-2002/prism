@@ -207,16 +207,18 @@ internal class RoomAnalyticsDataSource(
             } else {
                 1.0 // COUNT-only queries
             }
-            val rawXAxisValue = if (cursor.isNull(xAxisColumnIndex)) {
-                DataPointMetadata.SQL_NULL_SENTINEL
+            val metadata = if (cursor.isNull(xAxisColumnIndex)) {
+                mapOf(
+                    DataPointMetadata.nullMarkerKey(config.xAxisColumn) to DataPointMetadata.NULL_MARKER_VALUE
+                )
             } else {
-                cursor.getString(xAxisColumnIndex) ?: ""
+                mapOf(config.xAxisColumn to (cursor.getString(xAxisColumnIndex) ?: ""))
             }
             dataPoints.add(
                 DataPoint(
                     label = label,
                     value = value,
-                    metadata = mapOf(config.xAxisColumn to rawXAxisValue)
+                    metadata = metadata
                 )
             )
         }
