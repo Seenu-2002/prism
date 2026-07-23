@@ -131,17 +131,7 @@ fun PrismChartDetailScreen(
         selectedPoint = point
     }
 
-    val currentConfigForDrilldown = config
-    val currentSelectedPoint = selectedPoint
-    val drilldownCriteria = if (
-        currentConfigForDrilldown != null &&
-        currentConfigForDrilldown.chartType != ChartType.TABLE &&
-        currentSelectedPoint != null
-    ) {
-        DrilldownCriteria.fromSelection(currentConfigForDrilldown, currentSelectedPoint)
-    } else {
-        null
-    }
+    val drilldownCriteria = buildDrilldownCriteriaForSelection(config, selectedPoint)
 
     Scaffold(
         modifier = modifier,
@@ -291,3 +281,13 @@ fun PrismChartDetailScreen(
 
 private const val TAG = "ChartDetailScreen"
 private const val TABLE_DETAIL_LIMIT = 100
+
+internal fun buildDrilldownCriteriaForSelection(
+    chartConfig: ChartConfig?,
+    selectedPoint: DataPoint?
+): DrilldownCriteria? {
+    if (chartConfig == null || chartConfig.chartType == ChartType.TABLE || selectedPoint == null) {
+        return null
+    }
+    return DrilldownCriteria.fromSelection(chartConfig, selectedPoint)
+}

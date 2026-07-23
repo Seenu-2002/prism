@@ -13,7 +13,7 @@ internal data class DrilldownCriteria(
     val filters: List<Filter>
 ) {
     val summaryText: String
-        get() = "$xAxisColumn = $xAxisValue"
+        get() = if (xAxisValue.isBlank()) "$xAxisColumn is null" else "$xAxisColumn = $xAxisValue"
 
     fun toRecordQuery(chartConfig: ChartConfig, limit: Int, offset: Int): RecordQuery {
         return chartConfig.toTableRecordQuery(
@@ -25,15 +25,27 @@ internal data class DrilldownCriteria(
 
     companion object {
         fun fromSelection(chartConfig: ChartConfig, selectedPoint: DataPoint): DrilldownCriteria {
-            return fromXAxisValue(chartConfig, selectedPoint.label)
+            val selectedValue = selectedPoint.metadata[chartConfig.xAxisColumn]
+                ?.takeUnless { it.isBlank() }
+                ?: selectedPoint.label.takeUnless { it.isBlank() }
+                ?: ""
+            return fromXAxisValue(chartConfig, selectedValue)
         }
 
         fun fromXAxisValue(chartConfig: ChartConfig, xAxisValue: String): DrilldownCriteria {
-            val xAxisFilter = Filter(
-                column = chartConfig.xAxisColumn,
-                operator = FilterOperator.EQUALS,
-                value = xAxisValue
-            )
+            val xAxisFilter = if (xAxisValue.isBlank()) {
+                Filter(
+                    column = chartConfig.xAxisColumn,
+                    operator = FilterOperator.IS_NULL,
+                    value = ""
+                )
+            } else {
+                Filter(
+                    column = chartConfig.xAxisColumn,
+                    operator = FilterOperator.EQUALS,
+                    value = xAxisValue
+                )
+            }
             return DrilldownCriteria(
                 xAxisColumn = chartConfig.xAxisColumn,
                 xAxisValue = xAxisValue,

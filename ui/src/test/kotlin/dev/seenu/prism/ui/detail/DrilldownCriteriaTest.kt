@@ -67,4 +67,58 @@ class DrilldownCriteriaTest {
         assertEquals(25, query.limit)
         assertEquals(50, query.offset)
     }
+
+    @Test
+    fun fromSelection_prefersMetadataRawXAxisValue_overDisplayedLabel() {
+        val config = ChartConfig(
+            id = "chart-3",
+            title = "Daily Expenses",
+            chartType = ChartType.LINE,
+            tableName = "transactions",
+            xAxisColumn = "created_at",
+            yAxisColumn = "amount",
+            aggregation = Aggregation.SUM
+        )
+        val point = DataPoint(
+            label = "Mar 2026",
+            value = 80.0,
+            metadata = mapOf("created_at" to "2026-03-01")
+        )
+
+        val criteria = DrilldownCriteria.fromSelection(config, point)
+
+        assertEquals("2026-03-01", criteria.xAxisValue)
+        assertEquals("created_at = 2026-03-01", criteria.summaryText)
+        assertEquals(
+            listOf(Filter("created_at", FilterOperator.EQUALS, "2026-03-01")),
+            criteria.filters
+        )
+    }
+
+    @Test
+    fun fromSelection_usesIsNullFilter_whenSelectionValueIsBlank() {
+        val config = ChartConfig(
+            id = "chart-4",
+            title = "Expenses",
+            chartType = ChartType.BAR,
+            tableName = "transactions",
+            xAxisColumn = "category",
+            yAxisColumn = "amount",
+            aggregation = Aggregation.SUM
+        )
+        val point = DataPoint(
+            label = " ",
+            value = 40.0,
+            metadata = mapOf("category" to "   ")
+        )
+
+        val criteria = DrilldownCriteria.fromSelection(config, point)
+
+        assertEquals("", criteria.xAxisValue)
+        assertEquals("category is null", criteria.summaryText)
+        assertEquals(
+            listOf(Filter("category", FilterOperator.IS_NULL, "")),
+            criteria.filters
+        )
+    }
 }

@@ -36,14 +36,18 @@ object PrismRoutes {
      * @param chartId The ID of the chart to view.
      * @return The navigation route string.
      */
-    fun detail(chartId: String) = "prism_detail/$chartId"
+    fun detail(chartId: String) = "prism_detail/${encodeRouteArg(chartId)}"
 
     /**
      * Builds the drilldown route for a selected x-axis value.
      */
     fun drilldown(chartId: String, xAxisValue: String): String {
-        return "prism_drilldown/${Uri.encode(chartId)}/${Uri.encode(xAxisValue)}"
+        return "prism_drilldown/${encodeRouteArg(chartId)}/${encodeRouteArg(xAxisValue)}"
     }
+
+    internal fun encodeRouteArg(value: String): String = Uri.encode(value)
+
+    internal fun decodeRouteArg(value: String): String = Uri.decode(value)
 }
 
 /**
@@ -87,7 +91,9 @@ fun PrismNavHost(
             route = PrismRoutes.DETAIL,
             arguments = listOf(navArgument("chartId") { type = NavType.StringType })
         ) { backStackEntry ->
-            val chartId = backStackEntry.arguments?.getString("chartId") ?: return@composable
+            val chartId = backStackEntry.arguments?.getString("chartId")
+                ?.let(PrismRoutes::decodeRouteArg)
+                ?: return@composable
             PrismChartDetailScreen(
                 chartId = chartId,
                 onBack = { navController.popBackStack() },
@@ -104,8 +110,12 @@ fun PrismNavHost(
                 navArgument("xAxisValue") { type = NavType.StringType }
             )
         ) { backStackEntry ->
-            val chartId = backStackEntry.arguments?.getString("chartId") ?: return@composable
-            val xAxisValue = backStackEntry.arguments?.getString("xAxisValue") ?: return@composable
+            val chartId = backStackEntry.arguments?.getString("chartId")
+                ?.let(PrismRoutes::decodeRouteArg)
+                ?: return@composable
+            val xAxisValue = backStackEntry.arguments?.getString("xAxisValue")
+                ?.let(PrismRoutes::decodeRouteArg)
+                ?: return@composable
             PrismDrilldownRecordsScreen(
                 chartId = chartId,
                 selectedXAxisValue = xAxisValue,

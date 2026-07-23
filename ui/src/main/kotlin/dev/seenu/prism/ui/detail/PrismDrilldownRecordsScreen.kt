@@ -65,6 +65,7 @@ fun PrismDrilldownRecordsScreen(
 
     LaunchedEffect(chartId, selectedXAxisValue) {
         isLoading = true
+        page = null
         val foundConfig = Prism.configStore.getChartConfigs().first().firstOrNull { it.id == chartId }
         if (foundConfig == null) {
             chartConfig = null
@@ -84,7 +85,10 @@ fun PrismDrilldownRecordsScreen(
     LaunchedEffect(chartConfig, criteria, offset) {
         val currentConfig = chartConfig ?: return@LaunchedEffect
         val currentCriteria = criteria ?: return@LaunchedEffect
-        isLoading = true
+        val hasExistingPage = page != null
+        if (!hasExistingPage) {
+            isLoading = true
+        }
         when (val result = Prism.dataSource.queryRecords(currentCriteria.toRecordQuery(currentConfig, PAGE_SIZE, offset))) {
             is PrismResult.Success -> {
                 page = result.data
@@ -92,8 +96,10 @@ fun PrismDrilldownRecordsScreen(
             }
 
             is PrismResult.Error -> {
-                page = null
-                errorMessage = result.exception.message ?: "Unable to load drilldown records"
+                if (!hasExistingPage) {
+                    page = null
+                    errorMessage = result.exception.message ?: "Unable to load drilldown records"
+                }
             }
         }
         isLoading = false
@@ -123,14 +129,15 @@ fun PrismDrilldownRecordsScreen(
                 .padding(padding)
                 .padding(16.dp)
         ) {
-            when {
-                isLoading -> {
+            val contentState = resolveDrilldownContentState(isLoading, errorMessage, page)
+            when (contentState) {
+                DrilldownContentState.LOADING -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
                     }
                 }
 
-                errorMessage != null -> {
+                DrilldownContentState.ERROR -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
                             text = errorMessage ?: "Unknown error",
@@ -140,7 +147,7 @@ fun PrismDrilldownRecordsScreen(
                     }
                 }
 
-                page == null -> {
+                DrilldownContentState.NO_DATA -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
                             text = "No drilldown records available",
@@ -150,9 +157,10 @@ fun PrismDrilldownRecordsScreen(
                     }
                 }
 
-                else -> {
+                DrilldownContentState.EMPTY_DATA,
+                DrilldownContentState.DATA -> {
                     val currentPage = page ?: return@Column
-                    if (currentPage.rows.isEmpty()) {
+                    if (contentState == DrilldownContentState.EMPTY_DATA) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -203,3 +211,31 @@ fun PrismDrilldownRecordsScreen(
 }
 
 private const val PAGE_SIZE = 50
+
+internal enum class DrilldownContentState {
+    LOADING,
+    ERROR,
+    NO_DATA,
+    EMPTY_DATA,
+    DATA
+}
+
+internal fun resolveDrilldownContentState(
+    isLoading: Boolean,
+    errorMessage: String?,
+    page: RecordTablePage?
+): DrilldownContentState {
+    if (isLoading && page == null) {
+        return DrilldownContentState.LOADING
+    }
+    if (errorMessage != null && page == null) {
+        return DrilldownContentState.ERROR
+    }
+    if (page == null) {
+        return DrilldownContentState.NO_DATA
+    }
+    if (page.rows.isEmpty()) {
+        return DrilldownContentState.EMPTY_DATA
+    }
+    return DrilldownContentState.DATA
+}
