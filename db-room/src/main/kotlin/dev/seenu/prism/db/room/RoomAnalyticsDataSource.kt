@@ -10,6 +10,7 @@ import dev.seenu.prism.core.logging.PrismLogger
 import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
+import dev.seenu.prism.core.model.DataPointMetadata
 import dev.seenu.prism.core.model.RecordTablePage
 import dev.seenu.prism.core.model.TableSchema
 import dev.seenu.prism.core.query.Aggregation
@@ -197,6 +198,7 @@ internal class RoomAnalyticsDataSource(
      */
     private fun mapCursorToChartData(cursor: Cursor, config: ChartConfig): ChartData {
         val dataPoints = mutableListOf<DataPoint>()
+        val xAxisColumnIndex = cursor.getColumnIndex(config.xAxisColumn).takeIf { it >= 0 } ?: 0
 
         while (cursor.moveToNext()) {
             val label = cursor.getString(0) ?: ""
@@ -205,7 +207,18 @@ internal class RoomAnalyticsDataSource(
             } else {
                 1.0 // COUNT-only queries
             }
-            dataPoints.add(DataPoint(label = label, value = value))
+            val rawXAxisValue = if (cursor.isNull(xAxisColumnIndex)) {
+                DataPointMetadata.SQL_NULL_SENTINEL
+            } else {
+                cursor.getString(xAxisColumnIndex) ?: ""
+            }
+            dataPoints.add(
+                DataPoint(
+                    label = label,
+                    value = value,
+                    metadata = mapOf(config.xAxisColumn to rawXAxisValue)
+                )
+            )
         }
 
         logger.verbose(TAG, "Mapped ${dataPoints.size} rows to DataPoints for chart '${config.title}'")

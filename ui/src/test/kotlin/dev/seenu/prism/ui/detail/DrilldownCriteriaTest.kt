@@ -3,6 +3,7 @@ package dev.seenu.prism.ui.detail
 import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartType
 import dev.seenu.prism.core.model.DataPoint
+import dev.seenu.prism.core.model.DataPointMetadata
 import dev.seenu.prism.core.query.Aggregation
 import dev.seenu.prism.core.query.Filter
 import dev.seenu.prism.core.query.FilterOperator
@@ -96,7 +97,7 @@ class DrilldownCriteriaTest {
     }
 
     @Test
-    fun fromSelection_usesIsNullFilter_whenSelectionValueIsBlank() {
+    fun fromSelection_usesIsNullFilter_whenSelectionValueRepresentsSqlNull() {
         val config = ChartConfig(
             id = "chart-4",
             title = "Expenses",
@@ -109,15 +110,42 @@ class DrilldownCriteriaTest {
         val point = DataPoint(
             label = " ",
             value = 40.0,
-            metadata = mapOf("category" to "   ")
+            metadata = mapOf("category" to DataPointMetadata.SQL_NULL_SENTINEL)
+        )
+
+        val criteria = DrilldownCriteria.fromSelection(config, point)
+
+        assertEquals(DataPointMetadata.SQL_NULL_SENTINEL, criteria.xAxisValue)
+        assertEquals("category is null", criteria.summaryText)
+        assertEquals(
+            listOf(Filter("category", FilterOperator.IS_NULL, DataPointMetadata.SQL_NULL_SENTINEL)),
+            criteria.filters
+        )
+    }
+
+    @Test
+    fun fromSelection_usesEqualsFilter_whenSelectionValueIsEmptyString() {
+        val config = ChartConfig(
+            id = "chart-5",
+            title = "Expenses",
+            chartType = ChartType.BAR,
+            tableName = "transactions",
+            xAxisColumn = "category",
+            yAxisColumn = "amount",
+            aggregation = Aggregation.SUM
+        )
+        val point = DataPoint(
+            label = " ",
+            value = 20.0,
+            metadata = mapOf("category" to "")
         )
 
         val criteria = DrilldownCriteria.fromSelection(config, point)
 
         assertEquals("", criteria.xAxisValue)
-        assertEquals("category is null", criteria.summaryText)
+        assertEquals("category = \"\"", criteria.summaryText)
         assertEquals(
-            listOf(Filter("category", FilterOperator.IS_NULL, "")),
+            listOf(Filter("category", FilterOperator.EQUALS, "")),
             criteria.filters
         )
     }

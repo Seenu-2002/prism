@@ -30,6 +30,8 @@ object PrismRoutes {
     /** Drilldown records screen for selected chart data point. */
     const val DRILLDOWN = "prism_drilldown/{chartId}/{xAxisValue}"
 
+    private const val EMPTY_ROUTE_ARG_SENTINEL = "__prism_empty_route_arg__"
+
     /**
      * Builds the detail route for a specific chart.
      *
@@ -45,9 +47,44 @@ object PrismRoutes {
         return "prism_drilldown/${encodeRouteArg(chartId)}/${encodeRouteArg(xAxisValue)}"
     }
 
-    internal fun encodeRouteArg(value: String): String = Uri.encode(value)
+    internal fun encodeRouteArg(value: String): String {
+        if (value.isEmpty()) {
+            return EMPTY_ROUTE_ARG_SENTINEL
+        }
+        return Uri.encode(value)
+    }
 
-    internal fun decodeRouteArg(value: String): String = Uri.decode(value)
+    internal fun decodeRouteArg(value: String): String {
+        if (value == EMPTY_ROUTE_ARG_SENTINEL) {
+            return ""
+        }
+        return Uri.decode(value)
+    }
+
+    internal fun decodeRouteArgOrNull(value: String): String? {
+        if (hasMalformedPercentEncoding(value)) {
+            return null
+        }
+        return runCatching { decodeRouteArg(value) }.getOrNull()
+    }
+
+    private fun hasMalformedPercentEncoding(value: String): Boolean {
+        var index = value.indexOf('%')
+        while (index >= 0) {
+            if (index + 2 >= value.length) {
+                return true
+            }
+            val first = value[index + 1]
+            val second = value[index + 2]
+            if (!first.isHexDigit() || !second.isHexDigit()) {
+                return true
+            }
+            index = value.indexOf('%', index + 1)
+        }
+        return false
+    }
+
+    private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
 }
 
 /**
@@ -92,7 +129,7 @@ fun PrismNavHost(
             arguments = listOf(navArgument("chartId") { type = NavType.StringType })
         ) { backStackEntry ->
             val chartId = backStackEntry.arguments?.getString("chartId")
-                ?.let(PrismRoutes::decodeRouteArg)
+                ?.let(PrismRoutes::decodeRouteArgOrNull)
                 ?: return@composable
             PrismChartDetailScreen(
                 chartId = chartId,
@@ -111,10 +148,10 @@ fun PrismNavHost(
             )
         ) { backStackEntry ->
             val chartId = backStackEntry.arguments?.getString("chartId")
-                ?.let(PrismRoutes::decodeRouteArg)
+                ?.let(PrismRoutes::decodeRouteArgOrNull)
                 ?: return@composable
             val xAxisValue = backStackEntry.arguments?.getString("xAxisValue")
-                ?.let(PrismRoutes::decodeRouteArg)
+                ?.let(PrismRoutes::decodeRouteArgOrNull)
                 ?: return@composable
             PrismDrilldownRecordsScreen(
                 chartId = chartId,
