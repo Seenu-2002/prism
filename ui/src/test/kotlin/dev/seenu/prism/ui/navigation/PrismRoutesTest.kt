@@ -61,7 +61,7 @@ class PrismRoutesTest {
     }
 
     @Test
-    fun recoverFromMalformedRoute_navigatesToDashboard_whenPopBackStackFails() {
+    fun malformedDrilldownRecovery_navigatesToDashboard_whenPopBackStackFails() {
         var popBackStackCalled = 0
         var navigateToDashboardCalled = 0
 
@@ -78,7 +78,7 @@ class PrismRoutesTest {
     }
 
     @Test
-    fun recoverFromMalformedRoute_doesNotNavigateToDashboard_whenPopBackStackSucceeds() {
+    fun malformedDrilldownRecovery_doesNotNavigateToDashboard_whenPopBackStackSucceeds() {
         var popBackStackCalled = 0
         var navigateToDashboardCalled = 0
 

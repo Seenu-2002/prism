@@ -170,7 +170,10 @@ fun PrismNavHost(
             val chartId = encodedChartId?.let(PrismRoutes::decodeRouteArgOrNull)
             if (chartId == null) {
                 Log.w("PrismNavigation", "Ignoring drilldown navigation due to malformed chartId arg: '$encodedChartId'")
-                navController.popBackStack()
+                PrismRoutes.recoverFromMalformedRoute(
+                    popBackStack = { navController.popBackStack() },
+                    navigateToDashboard = { navController.navigate(PrismRoutes.DASHBOARD) }
+                )
                 return@composable
             }
             val encodedXAxisValue = backStackEntry.arguments?.getString("xAxisValue")
@@ -180,7 +183,10 @@ fun PrismNavHost(
                     "PrismNavigation",
                     "Ignoring drilldown navigation due to malformed xAxisValue arg: '$encodedXAxisValue'"
                 )
-                navController.popBackStack()
+                PrismRoutes.recoverFromMalformedRoute(
+                    popBackStack = { navController.popBackStack() },
+                    navigateToDashboard = { navController.navigate(PrismRoutes.DASHBOARD) }
+                )
                 return@composable
             }
             val encodedXAxisIsNull = backStackEntry.arguments?.getString("xAxisIsNull")
@@ -190,7 +196,10 @@ fun PrismNavHost(
                     "PrismNavigation",
                     "Ignoring drilldown navigation due to malformed xAxisIsNull arg: '$encodedXAxisIsNull'"
                 )
-                navController.popBackStack()
+                PrismRoutes.recoverFromMalformedRoute(
+                    popBackStack = { navController.popBackStack() },
+                    navigateToDashboard = { navController.navigate(PrismRoutes.DASHBOARD) }
+                )
                 return@composable
             }
             PrismDrilldownRecordsScreen(
