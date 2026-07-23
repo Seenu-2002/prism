@@ -16,5 +16,7 @@ enum class ChartType {
     /** A vertical or horizontal bar chart for categorical comparisons. */
     BAR,
     /** A pie or donut chart for part-to-whole relationships. */
-    PIE
+    PIE,
+    /** A table chart for rendering raw records in a scalable tabular layout. */
+    TABLE
 }

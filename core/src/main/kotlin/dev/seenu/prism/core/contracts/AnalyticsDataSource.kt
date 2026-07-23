@@ -2,7 +2,9 @@ package dev.seenu.prism.core.contracts
 
 import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartData
+import dev.seenu.prism.core.model.RecordTablePage
 import dev.seenu.prism.core.model.TableSchema
+import dev.seenu.prism.core.query.RecordQuery
 import dev.seenu.prism.core.result.PrismResult
 
 /**
@@ -43,4 +45,16 @@ interface AnalyticsDataSource {
      *   or a [PrismResult.Error] if the query fails.
      */
     suspend fun executeQuery(config: ChartConfig): PrismResult<ChartData>
+
+    /**
+     * Executes a paged raw-record query and returns tabular results.
+     *
+     * This method is used by table charts and drilldown flows where callers need
+     * record-level data rather than aggregated chart points.
+     *
+     * @param query The [RecordQuery] describing filters, paging, and optional sorting.
+     * @return A [PrismResult] containing [RecordTablePage] on success,
+     *   or a [PrismResult.Error] if the query fails.
+     */
+    suspend fun queryRecords(query: RecordQuery): PrismResult<RecordTablePage>
 }
