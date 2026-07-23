@@ -2,6 +2,7 @@ package dev.seenu.prism.db.room
 
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import dev.seenu.prism.core.model.RecordTablePage
 import dev.seenu.prism.core.query.Filter
 import dev.seenu.prism.core.query.FilterOperator
 import dev.seenu.prism.core.query.RecordQuery
@@ -11,6 +12,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,7 +50,8 @@ class RoomAnalyticsDataSourceRecordsTest {
                 "id" INTEGER PRIMARY KEY,
                 "title" TEXT NOT NULL,
                 "category" TEXT NOT NULL,
-                "amount" INTEGER NOT NULL
+                "amount" INTEGER NOT NULL,
+                "note" TEXT
             )
             """.trimIndent()
         )
@@ -102,7 +105,7 @@ class RoomAnalyticsDataSourceRecordsTest {
         )
 
         val page = (result as PrismResult.Success).data
-        assertEquals(10, page.rows.size)
+        assertEquals(13, page.rows.size)
         assertFalse(page.hasMore)
     }
 
@@ -173,27 +176,227 @@ class RoomAnalyticsDataSourceRecordsTest {
         assertEquals(setOf("title", "category"), page.rows.first().keys)
     }
 
+    @Test
+    fun `queryRecords returns error for non-positive limit`() = runTest {
+        val result = dataSource.queryRecords(
+            RecordQuery(
+                tableName = "expenses",
+                limit = 0,
+                offset = 0
+            )
+        )
+
+        assertQueryErrorMessage(result, "Limit must be greater than 0")
+    }
+
+    @Test
+    fun `queryRecords returns error for negative offset`() = runTest {
+        val result = dataSource.queryRecords(
+            RecordQuery(
+                tableName = "expenses",
+                limit = 10,
+                offset = -1
+            )
+        )
+
+        assertQueryErrorMessage(result, "Offset must be greater than or equal to 0")
+    }
+
+    @Test
+    fun `queryRecords returns error for unknown table`() = runTest {
+        val result = dataSource.queryRecords(
+            RecordQuery(
+                tableName = "unknown_table",
+                limit = 10,
+                offset = 0
+            )
+        )
+
+        assertQueryErrorMessage(result, "Table 'unknown_table' is not available")
+    }
+
+    @Test
+    fun `queryRecords returns error for unknown selected column`() = runTest {
+        val result = dataSource.queryRecords(
+            RecordQuery(
+                tableName = "expenses",
+                selectedColumns = listOf("id", "missing_column"),
+                limit = 10,
+                offset = 0
+            )
+        )
+
+        assertQueryErrorMessage(result, "Column 'missing_column' does not exist in table 'expenses'")
+    }
+
+    @Test
+    fun `queryRecords returns error for unknown filter column`() = runTest {
+        val result = dataSource.queryRecords(
+            RecordQuery(
+                tableName = "expenses",
+                filters = listOf(Filter("missing_column", FilterOperator.EQUALS, "value")),
+                limit = 10,
+                offset = 0
+            )
+        )
+
+        assertQueryErrorMessage(result, "Column 'missing_column' does not exist in table 'expenses'")
+    }
+
+    @Test
+    fun `queryRecords returns error for unknown sort column`() = runTest {
+        val result = dataSource.queryRecords(
+            RecordQuery(
+                tableName = "expenses",
+                sortByColumn = "missing_column",
+                limit = 10,
+                offset = 0
+            )
+        )
+
+        assertQueryErrorMessage(result, "Column 'missing_column' does not exist in table 'expenses'")
+    }
+
+    @Test
+    fun `queryRecords treats percent literally in contains and not contains`() = runTest {
+        val containsResult = dataSource.queryRecords(
+            RecordQuery(
+                tableName = "expenses",
+                selectedColumns = listOf("title"),
+                filters = listOf(Filter("title", FilterOperator.CONTAINS, "%")),
+                sortByColumn = "id",
+                limit = 20,
+                offset = 0
+            )
+        )
+        val notContainsResult = dataSource.queryRecords(
+            RecordQuery(
+                tableName = "expenses",
+                selectedColumns = listOf("title"),
+                filters = listOf(Filter("title", FilterOperator.NOT_CONTAINS, "%")),
+                sortByColumn = "id",
+                limit = 20,
+                offset = 0
+            )
+        )
+
+        val containsPage = (containsResult as PrismResult.Success).data
+        val notContainsPage = (notContainsResult as PrismResult.Success).data
+        assertEquals(listOf("percent%value"), containsPage.rows.map { it["title"] })
+        assertTrue(notContainsPage.rows.map { it["title"] }.contains("plain title"))
+        assertFalse(notContainsPage.rows.map { it["title"] }.contains("percent%value"))
+    }
+
+    @Test
+    fun `queryRecords treats underscore literally in contains and not contains`() = runTest {
+        val containsResult = dataSource.queryRecords(
+            RecordQuery(
+                tableName = "expenses",
+                selectedColumns = listOf("title"),
+                filters = listOf(Filter("title", FilterOperator.CONTAINS, "_")),
+                sortByColumn = "id",
+                limit = 20,
+                offset = 0
+            )
+        )
+        val notContainsResult = dataSource.queryRecords(
+            RecordQuery(
+                tableName = "expenses",
+                selectedColumns = listOf("title"),
+                filters = listOf(Filter("title", FilterOperator.NOT_CONTAINS, "_")),
+                sortByColumn = "id",
+                limit = 20,
+                offset = 0
+            )
+        )
+
+        val containsPage = (containsResult as PrismResult.Success).data
+        val notContainsPage = (notContainsResult as PrismResult.Success).data
+        assertEquals(listOf("under_score"), containsPage.rows.map { it["title"] })
+        assertTrue(notContainsPage.rows.map { it["title"] }.contains("plain title"))
+        assertFalse(notContainsPage.rows.map { it["title"] }.contains("under_score"))
+    }
+
+    @Test
+    fun `queryRecords supports is null and is not null filters`() = runTest {
+        val isNullResult = dataSource.queryRecords(
+            RecordQuery(
+                tableName = "expenses",
+                selectedColumns = listOf("title", "note"),
+                filters = listOf(Filter("note", FilterOperator.IS_NULL, "")),
+                sortByColumn = "id",
+                limit = 200,
+                offset = 0
+            )
+        )
+        val isNotNullResult = dataSource.queryRecords(
+            RecordQuery(
+                tableName = "expenses",
+                selectedColumns = listOf("title", "note"),
+                filters = listOf(Filter("note", FilterOperator.IS_NOT_NULL, "")),
+                sortByColumn = "id",
+                limit = 200,
+                offset = 0
+            )
+        )
+
+        val isNullPage = (isNullResult as PrismResult.Success).data
+        val isNotNullPage = (isNotNullResult as PrismResult.Success).data
+        assertTrue(isNullPage.rows.isNotEmpty())
+        assertTrue(isNotNullPage.rows.isNotEmpty())
+        assertTrue(isNullPage.rows.all { it["note"] == null })
+        assertTrue(isNotNullPage.rows.all { it["note"] != null })
+    }
+
+    @Test
+    fun `queryRecords propagates schema discovery errors`() = runTest {
+        openHelper.close()
+
+        val result = dataSource.queryRecords(
+            RecordQuery(
+                tableName = "expenses",
+                limit = 10,
+                offset = 0
+            )
+        )
+
+        when (result) {
+            is PrismResult.Error -> assertTrue(result.exception is dev.seenu.prism.core.result.PrismException.SchemaException)
+            is PrismResult.Success -> fail("Expected error result")
+        }
+    }
+
+    private fun assertQueryErrorMessage(result: PrismResult<RecordTablePage>, message: String) {
+        when (result) {
+            is PrismResult.Error -> assertEquals(message, result.exception.message)
+            is PrismResult.Success -> fail("Expected error result")
+        }
+    }
+
     private fun seedData(database: androidx.sqlite.db.SupportSQLiteDatabase) {
         val staticRows = listOf(
-            arrayOf<Any>(1, "Coffee", "food", 5),
-            arrayOf<Any>(2, "Bus", "travel", 3),
-            arrayOf<Any>(3, "Rent", "housing", 950),
-            arrayOf<Any>(4, "special-lunch", "food", 22),
-            arrayOf<Any>(5, "special-dinner", "food", 48),
-            arrayOf<Any>(6, "Laptop", "work", 1400)
+            arrayOf<Any?>(1, "Coffee", "food", 5, null),
+            arrayOf<Any?>(2, "Bus", "travel", 3, "bus commute"),
+            arrayOf<Any?>(3, "Rent", "housing", 950, null),
+            arrayOf<Any?>(4, "special-lunch", "food", 22, "team meal"),
+            arrayOf<Any?>(5, "special-dinner", "food", 48, null),
+            arrayOf<Any?>(6, "Laptop", "work", 1400, "office setup"),
+            arrayOf<Any?>(7, "percent%value", "food", 12, "wildcard percent"),
+            arrayOf<Any?>(8, "under_score", "travel", 18, "wildcard underscore"),
+            arrayOf<Any?>(9, "plain title", "food", 20, "plain note")
         )
         staticRows.forEach {
             database.execSQL(
-                "INSERT INTO \"expenses\"(\"id\", \"title\", \"category\", \"amount\") VALUES (?, ?, ?, ?)",
+                "INSERT INTO \"expenses\"(\"id\", \"title\", \"category\", \"amount\", \"note\") VALUES (?, ?, ?, ?, ?)",
                 it
             )
         }
 
-        var id = 7
+        var id = 10
         repeat(114) { index ->
             database.execSQL(
-                "INSERT INTO \"expenses\"(\"id\", \"title\", \"category\", \"amount\") VALUES (?, ?, ?, ?)",
-                arrayOf<Any>(id, "bulk-$id", if (index % 2 == 0) "food" else "travel", 10 + index)
+                "INSERT INTO \"expenses\"(\"id\", \"title\", \"category\", \"amount\", \"note\") VALUES (?, ?, ?, ?, ?)",
+                arrayOf<Any?>(id, "bulk-$id", if (index % 2 == 0) "food" else "travel", 10 + index, null)
             )
             id += 1
         }

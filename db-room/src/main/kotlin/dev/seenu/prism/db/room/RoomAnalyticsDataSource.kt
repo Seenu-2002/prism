@@ -80,10 +80,13 @@ internal class RoomAnalyticsDataSource(
                     )
                 }
 
-                val tableSchema = resolveTableSchema(query.tableName)
-                    ?: return@withContext PrismResult.Error(
-                        PrismException.QueryException("Table '${query.tableName}' is not available")
-                    )
+                val tableSchemaResult = resolveTableSchema(query.tableName)
+                val tableSchema = when (tableSchemaResult) {
+                    is PrismResult.Success -> tableSchemaResult.data
+                    is PrismResult.Error -> return@withContext tableSchemaResult
+                } ?: return@withContext PrismResult.Error(
+                    PrismException.QueryException("Table '${query.tableName}' is not available")
+                )
                 val availableColumns = tableSchema.columns.map { it.columnName }.toSet()
 
                 query.selectedColumns.forEach { column ->
@@ -271,22 +274,31 @@ internal class RoomAnalyticsDataSource(
                 "$column <= ?"
             }
             FilterOperator.CONTAINS -> {
-                args.add("%${filter.value}%")
-                "$column LIKE ?"
+                args.add("%${escapeLikeValue(filter.value)}%")
+                "$column LIKE ? ESCAPE '\\'"
             }
             FilterOperator.NOT_CONTAINS -> {
-                args.add("%${filter.value}%")
-                "$column NOT LIKE ?"
+                args.add("%${escapeLikeValue(filter.value)}%")
+                "$column NOT LIKE ? ESCAPE '\\'"
             }
             FilterOperator.IS_NULL -> "$column IS NULL"
             FilterOperator.IS_NOT_NULL -> "$column IS NOT NULL"
         }
     }
 
-    private suspend fun resolveTableSchema(tableName: String): TableSchema? {
+    private fun escapeLikeValue(value: String): String {
+        return value
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+    }
+
+    private suspend fun resolveTableSchema(tableName: String): PrismResult<TableSchema?> {
         return when (val schemaResult = schemaProvider.discoverSchema()) {
-            is PrismResult.Success -> schemaResult.data.firstOrNull { it.tableName == tableName }
-            is PrismResult.Error -> null
+            is PrismResult.Success -> PrismResult.Success(
+                schemaResult.data.firstOrNull { it.tableName == tableName }
+            )
+            is PrismResult.Error -> schemaResult
         }
     }
 
