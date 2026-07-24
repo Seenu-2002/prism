@@ -123,7 +123,7 @@ fun PrismTableChart(
                 rowModifier = rowModifier.clickable { onRowClick(row) }
             }
 
-            Row(modifier = rowModifier.height(IntrinsicSize.Min).padding(vertical = 10.dp)) {
+            Row(modifier = rowModifier.height(IntrinsicSize.Min)) {
                 values.forEachIndexed { cellIndex, value ->
                     if (cellIndex > 0) {
                         VerticalCellDivider(theme = theme)
@@ -135,7 +135,7 @@ fun PrismTableChart(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .widthIn(min = minCellWidth)
-                            .padding(horizontal = 12.dp)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
                     )
                 }
             }
@@ -168,7 +168,6 @@ private fun TableHeaderRow(
             .background(theme.tableHeaderBackgroundColor)
             .height(IntrinsicSize.Min)
             .testTag(TABLE_HEADER_SCROLL_TAG)
-            .padding(vertical = 12.dp)
     ) {
         columns.forEachIndexed { index, column ->
             if (index > 0) {
@@ -181,7 +180,7 @@ private fun TableHeaderRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .widthIn(min = minCellWidth)
-                    .padding(horizontal = 12.dp)
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
             )
         }
     }
