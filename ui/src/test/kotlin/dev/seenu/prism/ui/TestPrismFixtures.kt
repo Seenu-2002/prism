@@ -1,5 +1,6 @@
 package dev.seenu.prism.ui
 
+import dev.seenu.prism.core.annotations.PrismColumnType
 import dev.seenu.prism.core.contracts.AnalyticsDataSource
 import dev.seenu.prism.core.contracts.ChartConfigStore
 import dev.seenu.prism.core.contracts.SchemaProvider
@@ -7,10 +8,11 @@ import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.ColumnSchema
 import dev.seenu.prism.core.model.DataPointMetadata
-import dev.seenu.prism.core.model.RecordQuery
+import dev.seenu.prism.core.query.RecordQuery
 import dev.seenu.prism.core.model.RecordTablePage
 import dev.seenu.prism.core.model.TableSchema
 import dev.seenu.prism.core.result.PrismResult
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Fake test fixtures for Prism UI screen tests.
@@ -47,32 +49,28 @@ object TestPrismFixtures {
         )
     ): AnalyticsDataSource {
         return object : AnalyticsDataSource {
-            override suspend fun queryTableRecords(
-                tableName: String,
-                columns: List<String>?,
-                query: RecordQuery
-            ): PrismResult<RecordTablePage> {
+            override suspend fun getTables(): PrismResult<List<TableSchema>> {
+                return PrismResult.Success(emptyList())
+            }
+
+            override suspend fun executeQuery(config: ChartConfig): PrismResult<ChartData> {
+                // Minimal implementation for chart queries
                 return PrismResult.Success(
-                    RecordTablePage(
-                        columns = columns ?: this@createFakeAnalyticsDataSource.columns,
-                        rows = rows,
-                        limit = query.limit,
-                        offset = 0,
-                        hasMore = false
+                    ChartData(
+                        label = config.title,
+                        dataPoints = listOf()
                     )
                 )
             }
 
-            override suspend fun queryChartData(
-                chartConfig: ChartConfig
-            ): PrismResult<ChartData> {
-                // Minimal implementation for chart queries
+            override suspend fun queryRecords(query: RecordQuery): PrismResult<RecordTablePage> {
                 return PrismResult.Success(
-                    ChartData(
-                        axes = listOf(),
-                        points = listOf(),
-                        dataByCategory = emptyMap(),
-                        metadata = DataPointMetadata()
+                    RecordTablePage(
+                        columns = columns,
+                        rows = rows,
+                        limit = query.limit,
+                        offset = 0,
+                        hasMore = false
                     )
                 )
             }
@@ -89,47 +87,31 @@ object TestPrismFixtures {
         tables: List<TableSchema> = listOf(
             TableSchema(
                 tableName = "transactions",
+                displayName = "Transactions",
                 columns = listOf(
-                    ColumnSchema("transaction_date", "TEXT"),
-                    ColumnSchema("payment_status", "TEXT"),
-                    ColumnSchema("amount", "REAL")
+                    ColumnSchema("transaction_date", "Date", PrismColumnType.DATE),
+                    ColumnSchema("payment_status", "Status", PrismColumnType.TEXT),
+                    ColumnSchema("amount", "Amount", PrismColumnType.NUMBER)
                 )
             )
         )
     ): SchemaProvider {
         return object : SchemaProvider {
-            override suspend fun getTables(): PrismResult<List<TableSchema>> {
+            override suspend fun discoverSchema(): PrismResult<List<TableSchema>> {
                 return PrismResult.Success(tables)
-            }
-
-            override suspend fun getTableSchema(tableName: String): PrismResult<TableSchema?> {
-                return PrismResult.Success(tables.find { it.tableName == tableName })
             }
         }
     }
 
-    /**
-     * Create a fake ChartConfigStore.
-     *
-     * Stores configs in memory; all operations succeed.
-     *
-     * @return A minimal fake ChartConfigStore
-     */
     fun createFakeChartConfigStore(): ChartConfigStore {
         val configs = mutableListOf<ChartConfig>()
 
         return object : ChartConfigStore {
-            override suspend fun saveChartConfig(chartConfig: ChartConfig): PrismResult<String> {
-                configs.add(chartConfig)
-                return PrismResult.Success(chartConfig.id)
-            }
+            override fun getChartConfigs() = flowOf(configs)
 
-            override suspend fun getChartConfig(id: String): PrismResult<ChartConfig?> {
-                return PrismResult.Success(configs.find { it.id == id })
-            }
-
-            override suspend fun listChartConfigs(): PrismResult<List<ChartConfig>> {
-                return PrismResult.Success(configs)
+            override suspend fun saveChartConfig(config: ChartConfig): PrismResult<Unit> {
+                configs.add(config)
+                return PrismResult.Success(Unit)
             }
 
             override suspend fun deleteChartConfig(id: String): PrismResult<Unit> {

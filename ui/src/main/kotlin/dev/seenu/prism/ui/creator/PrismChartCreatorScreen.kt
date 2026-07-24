@@ -42,6 +42,7 @@ import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartType
 import dev.seenu.prism.core.model.RecordTablePage
 import dev.seenu.prism.core.query.Aggregation
+import dev.seenu.prism.core.resolveColumnLabel
 import dev.seenu.prism.core.result.PrismResult
 import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
@@ -157,33 +158,17 @@ fun PrismChartCreatorScreen(
             }
 
             uiState.selectedTable?.let { table ->
-                Text("X-Axis Column", style = MaterialTheme.typography.titleSmall)
-                table.columns.forEach { column ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { viewModel.selectXColumn(column) }
-                    ) {
-                        Text(
-                            text = column.displayName,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                CreatorColumnPickerSection(
+                    tableName = table.tableName,
+                    columns = table.columns,
+                    selectedXColumn = uiState.selectedXColumn,
+                    selectedYColumn = uiState.selectedYColumn,
+                    onXColumnSelected = { col -> viewModel.selectXColumn(col) },
+                    onYColumnSelected = { col -> viewModel.selectYColumn(col) },
+                    columnLabel = { columnName ->
+                        Prism.resolveColumnLabel(table.tableName, columnName)
                     }
-                }
-
-                Text("Y-Axis Column", style = MaterialTheme.typography.titleSmall)
-                table.columns.forEach { column ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { viewModel.selectYColumn(column) }
-                    ) {
-                        Text(
-                            text = column.displayName,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
+                )
             }
 
             Text("Chart Type", style = MaterialTheme.typography.titleSmall)
@@ -257,12 +242,17 @@ fun PrismChartCreatorScreen(
                         }
 
                         tablePreviewPage != null -> {
-                            tablePreviewPage?.let {
-                                PrismTableChart(
-                                    page = it,
-                                    modifier = Modifier.fillMaxSize(),
-                                    theme = chartTheme
-                                )
+                            tablePreviewPage?.let { page ->
+                                uiState.selectedTable?.let { table ->
+                                    PrismTableChart(
+                                        page = page,
+                                        modifier = Modifier.fillMaxSize(),
+                                        theme = chartTheme,
+                                        columnLabel = { columnName ->
+                                            Prism.resolveColumnLabel(table.tableName, columnName)
+                                        }
+                                    )
+                                }
                             }
                         }
 
