@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.seenu.prism.core.Prism
+import dev.seenu.prism.core.resolveColumnLabel
 import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.ChartType
@@ -224,7 +225,10 @@ fun PrismChartDetailScreen(
                                             modifier = Modifier.fillMaxSize(),
                                             theme = chartTheme,
                                             selectedRow = selectedRow,
-                                            onRowClick = { row -> selectedRow = row }
+                                            onRowClick = { row -> selectedRow = row },
+                                            columnLabel = { columnName ->
+                                                Prism.resolveColumnLabel(currentConfig.tableName, columnName)
+                                            }
                                         )
                                     } else {
                                         Box(

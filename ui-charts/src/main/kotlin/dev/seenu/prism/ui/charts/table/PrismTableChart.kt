@@ -42,6 +42,9 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  * @param modifier      Optional modifier for sizing and positioning.
  * @param theme         Visual theme used for text and colors.
  * @param minCellWidth  Minimum width of each table cell.
+ * @param columnLabel   Optional function to map column names for display in headers.
+ *                      Defaults to identity (no transformation). The mapping only
+ *                      affects header display; data rows always show raw column values.
  * @param selectedRow   The currently-selected row (must be referentially equal to the
  *                      map object returned via [onRowClick] to receive the highlight).
  * @param onRowClick    Optional callback invoked when the user taps a data row.
@@ -54,6 +57,7 @@ fun PrismTableChart(
     modifier: Modifier = Modifier,
     theme: ChartTheme = DefaultPrismChartTheme(),
     minCellWidth: Dp = 120.dp,
+    columnLabel: (String) -> String = { it },
     selectedRow: Map<String, String?>? = null,
     onRowClick: ((row: Map<String, String?>) -> Unit)? = null
 ) {
@@ -82,6 +86,7 @@ fun PrismTableChart(
                 columns = page.columns,
                 minCellWidth = minCellWidth,
                 theme = theme,
+                columnLabel = columnLabel,
                 horizontalScrollState = horizontalScrollState
             )
         }
@@ -157,6 +162,7 @@ private fun TableHeaderRow(
     columns: List<String>,
     minCellWidth: Dp,
     theme: ChartTheme,
+    columnLabel: (String) -> String,
     horizontalScrollState: androidx.compose.foundation.ScrollState
 ) {
     val headerTextStyle = theme.titleStyle.merge(
@@ -176,7 +182,7 @@ private fun TableHeaderRow(
                 VerticalCellDivider(theme = theme)
             }
             BasicText(
-                text = column,
+                text = columnLabel(column),
                 style = headerTextStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

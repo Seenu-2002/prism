@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.seenu.prism.core.Prism
+import dev.seenu.prism.core.resolveColumnLabel
 import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.RecordTablePage
 import dev.seenu.prism.core.result.PrismResult
@@ -161,6 +162,7 @@ fun PrismDrilldownRecordsScreen(
                 DrilldownContentState.EMPTY_DATA,
                 DrilldownContentState.DATA -> {
                     val currentPage = page ?: return@Column
+                    val currentConfig = chartConfig ?: return@Column
                     if (contentState == DrilldownContentState.EMPTY_DATA) {
                         Box(
                             modifier = Modifier
@@ -180,7 +182,10 @@ fun PrismDrilldownRecordsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
-                            theme = chartTheme
+                            theme = chartTheme,
+                            columnLabel = { columnName ->
+                                Prism.resolveColumnLabel(currentConfig.tableName, columnName)
+                            }
                         )
                     }
 

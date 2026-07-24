@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.seenu.prism.core.Prism
+import dev.seenu.prism.core.resolveColumnLabel
 import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.ChartType
@@ -209,7 +210,10 @@ private fun ChartCard(
                             PrismTableChart(
                                 page = it,
                                 modifier = Modifier.fillMaxSize(),
-                                theme = chartTheme
+                                theme = chartTheme,
+                                columnLabel = { columnName ->
+                                    Prism.resolveColumnLabel(config.tableName, columnName)
+                                }
                             )
                         }
 

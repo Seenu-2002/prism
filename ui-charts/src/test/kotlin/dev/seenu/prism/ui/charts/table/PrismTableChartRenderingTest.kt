@@ -148,4 +148,58 @@ class PrismTableChartRenderingTest {
 
         rule.onNodeWithText("row-250").assertIsDisplayed()
     }
+
+    @Test
+    fun renders_mapped_column_labels_when_provided() {
+        val page = RecordTablePage(
+            columns = listOf("transaction_date", "payment_status"),
+            rows = listOf(
+                mapOf("transaction_date" to "2024-01-15", "payment_status" to "completed"),
+                mapOf("transaction_date" to "2024-01-16", "payment_status" to "pending")
+            ),
+            limit = 20,
+            offset = 0,
+            hasMore = false
+        )
+
+        rule.setContent {
+            PrismTableChart(
+                page = page,
+                modifier = Modifier.size(360.dp, 220.dp),
+                columnLabel = { it.uppercase() },
+                theme = DefaultPrismChartTheme()
+            )
+        }
+
+        rule.onNodeWithText("TRANSACTION_DATE").assertIsDisplayed()
+        rule.onNodeWithText("PAYMENT_STATUS").assertIsDisplayed()
+        // Data rows should still be raw
+        rule.onNodeWithText("2024-01-15").assertIsDisplayed()
+        rule.onNodeWithText("completed").assertIsDisplayed()
+    }
+
+    @Test
+    fun renders_raw_column_names_when_label_not_provided() {
+        val page = RecordTablePage(
+            columns = listOf("transaction_date", "payment_status"),
+            rows = listOf(
+                mapOf("transaction_date" to "2024-01-15", "payment_status" to "completed")
+            ),
+            limit = 20,
+            offset = 0,
+            hasMore = false
+        )
+
+        rule.setContent {
+            PrismTableChart(
+                page = page,
+                modifier = Modifier.size(360.dp, 220.dp),
+                theme = DefaultPrismChartTheme()
+                // columnLabel omitted, defaults to identity { it }
+            )
+        }
+
+        rule.onNodeWithText("transaction_date").assertIsDisplayed()
+        rule.onNodeWithText("payment_status").assertIsDisplayed()
+    }
 }
