@@ -67,14 +67,17 @@ package dev.seenu.prism.core.labels
  *
  * Examples:
  * - `transaction_date` → `Transaction Date`
- * - `totalAmount`      → `Totalamount` (camelCase not split — only underscores)
+ * - `total_amount`     → `Total Amount`
+ * - `_private`         → `Private` (leading underscores stripped)
+ * - `col__name`        → `Col Name` (consecutive underscores collapsed)
  * - `id`               → `Id`
  */
 class TitleCaseColumnLabelProvider : ColumnLabelProvider {
     override fun resolve(tableName: String, column: String): String =
-        column.replace("_", " ")
-              .split(" ")
+        column.split("_")
+              .filter { it.isNotEmpty() }
               .joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+              .ifEmpty { column }  // fallback for all-underscore edge case
 }
 ```
 
@@ -86,15 +89,26 @@ class TitleCaseColumnLabelProvider : ColumnLabelProvider {
  * Resolves display labels for raw column names.
  * Defaults to [TitleCaseColumnLabelProvider].
  * Set to `null` to display raw column names unchanged.
+ *
+ * Marked @Volatile as it may be written from the main thread and
+ * read from Compose rendering or ViewModel coroutine threads.
  */
+@Volatile
 var columnLabelProvider: ColumnLabelProvider? = TitleCaseColumnLabelProvider()
 ```
 
-A convenience extension is added to `:core`:
+`Prism.reset()` also resets `columnLabelProvider` to a fresh `TitleCaseColumnLabelProvider()`.
+
+A convenience extension is added to `:core` that centralises exception handling so all callers are protected:
 
 ```kotlin
 fun Prism.resolveColumnLabel(tableName: String, column: String): String =
-    columnLabelProvider?.resolve(tableName, column) ?: column
+    try {
+        columnLabelProvider?.resolve(tableName, column) ?: column
+    } catch (e: Exception) {
+        logger.warn("ColumnLabelProvider", "resolve($tableName, $column) threw: ${e.message}")
+        column  // safe fallback to raw column name
+    }
 ```
 
 ---
@@ -173,7 +187,7 @@ data class DrilldownCriteria(
 }
 ```
 
-`DrilldownCriteria.fromSelection()` and `fromXAxisValue()` and `fromRow()` all receive `tableName` and resolve the label via `Prism.resolveColumnLabel`.
+`DrilldownCriteria.fromSelection()`, `fromXAxisValue()`, and `fromRow()` all accept `chartConfig: ChartConfig` (already present) and derive `tableName` from `chartConfig.tableName` — no new parameter needed.
 
 ### 4. Chart axis title — line/bar charts (`:ui-charts`)
 
@@ -208,8 +222,8 @@ Host App
 
 | Module | Test type | What to test |
 |---|---|---|
-| `:core` | Unit (JUnit5) | `TitleCaseColumnLabelProvider` — snake_case, single word, empty string, camelCase (no split) |
-| `:core` | Unit (JUnit5) | `Prism.resolveColumnLabel` — with provider, with null provider |
+| `:core` | Unit (JUnit5) | `TitleCaseColumnLabelProvider` — snake_case, single word, empty string, leading underscore (`_private`), double underscore (`col__name`), all-underscores |
+| `:core` | Unit (JUnit5) | `Prism.resolveColumnLabel` — with provider, with null provider, provider throws → raw name returned, state after `reset()` |
 | `:ui-charts` | Compose UI test | `PrismTableChart` — headers show mapped labels when `columnLabel` lambda supplied |
 | `:ui` | Unit (JUnit5 + MockK) | `DrilldownCriteria.summaryText` — reflects resolved label |
 | `:ui` | Unit | Creator screen column picker — displays mapped label |
