@@ -1,6 +1,7 @@
 package dev.seenu.prism.ui.charts.table
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -72,6 +73,7 @@ fun PrismTableChart(
 
     LazyColumn(
         modifier = modifier
+            .border(1.dp, theme.tableHeaderBorderColor)
             .background(theme.backgroundColor)
             .testTag(TABLE_ROWS_TAG)
     ) {
