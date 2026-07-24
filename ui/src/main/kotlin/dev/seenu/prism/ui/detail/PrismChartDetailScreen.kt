@@ -68,6 +68,7 @@ fun PrismChartDetailScreen(
     var chartData by remember { mutableStateOf<ChartData?>(null) }
     var tablePage by remember { mutableStateOf<RecordTablePage?>(null) }
     var selectedPoint by remember { mutableStateOf<DataPoint?>(null) }
+    var selectedRow by remember { mutableStateOf<Map<String, String?>?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -221,7 +222,9 @@ fun PrismChartDetailScreen(
                                         PrismTableChart(
                                             page = currentTablePage,
                                             modifier = Modifier.fillMaxSize(),
-                                            theme = chartTheme
+                                            theme = chartTheme,
+                                            selectedRow = selectedRow,
+                                            onRowClick = { row -> selectedRow = row }
                                         )
                                     } else {
                                         Box(
@@ -267,6 +270,27 @@ fun PrismChartDetailScreen(
                                             }
                                         ) {
                                             Text(text = "Show drilldown (${criteria.summaryText})")
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            selectedRow?.let { row ->
+                                val rowCriteria = DrilldownCriteria.fromRow(currentConfig, row)
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Text(
+                                            text = "Selected: ${rowCriteria.summaryText}",
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Button(
+                                            onClick = {
+                                                onShowDrilldown(chartId, rowCriteria.xAxisValue, rowCriteria.isXAxisNull)
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(text = "Show drilldown (${rowCriteria.summaryText})")
                                         }
                                     }
                                 }

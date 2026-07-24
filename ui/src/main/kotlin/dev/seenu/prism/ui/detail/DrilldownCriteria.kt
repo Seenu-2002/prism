@@ -46,6 +46,18 @@ internal data class DrilldownCriteria(
             return fromXAxisValue(chartConfig, selectedValue, isNullSelection)
         }
 
+        /**
+         * Builds drilldown criteria from a raw table row by reading the x-axis column value.
+         *
+         * @param chartConfig The chart config whose [ChartConfig.xAxisColumn] identifies the filter column.
+         * @param row         A row from [RecordTablePage.rows].
+         */
+        fun fromRow(chartConfig: ChartConfig, row: Map<String, String?>): DrilldownCriteria {
+            val xAxisValue = row[chartConfig.xAxisColumn]
+            val isNull = xAxisValue == null
+            return fromXAxisValue(chartConfig, xAxisValue ?: "", isNull)
+        }
+
         fun fromXAxisValue(
             chartConfig: ChartConfig,
             xAxisValue: String,

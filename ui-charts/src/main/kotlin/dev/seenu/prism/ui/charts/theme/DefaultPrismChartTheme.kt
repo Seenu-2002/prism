@@ -72,6 +72,11 @@ import dev.seenu.prism.ui.charts.contract.LegendPosition
  * @param tooltipBackgroundColor Background color of the selection tooltip.
  * @param tooltipTextColor       Text color inside the selection tooltip.
  * @param tooltipCornerRadius    Corner radius of the selection tooltip.
+ * @param tableHeaderBackgroundColor Background color for the table header row.
+ * @param tableHeaderBorderColor     Color for the thick border below the table header.
+ * @param tableCellBorderColor       Color for vertical column separators in the table.
+ * @param tableRowAltBackgroundColor Alternate row background for striped table appearance.
+ * @param tableSelectedRowBackgroundColor Background of the currently-selected table row.
  * @param tapHitToleranceDp      Max tap/scrub hit distance (by x) on data elements.
  * @param scrubEnabled           Enables long-press-drag scrub tooltip on line/bar.
  * @param showScrubCrosshair     Draw a vertical crosshair at the scrub x.
@@ -129,6 +134,11 @@ data class DefaultPrismChartTheme(
     override val barGrouping: BarGrouping = BarGrouping.Grouped,
     override val donutFraction: Float = 0f,
     override val sliceGapDegrees: Float = 1f,
+    override val tableHeaderBackgroundColor: Color = Color(0xFFF5F5F5),
+    override val tableHeaderBorderColor: Color = Color(0xFF9E9E9E),
+    override val tableCellBorderColor: Color = Color(0xFFE0E0E0),
+    override val tableRowAltBackgroundColor: Color = Color(0xFFFAFAFA),
+    override val tableSelectedRowBackgroundColor: Color = Color(0xFFE8EAF6),
     override val showSelectionTooltip: Boolean = true,
     override val tooltipBackgroundColor: Color = Color(0xFF212121),
     override val tooltipTextColor: Color = Color.White,
