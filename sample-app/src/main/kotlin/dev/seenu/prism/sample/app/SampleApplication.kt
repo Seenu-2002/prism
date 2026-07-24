@@ -6,6 +6,7 @@ import dev.seenu.prism.core.logging.PrintPrismLogger
 import dev.seenu.prism.core.logging.PrismLogLevel
 import dev.seenu.prism.db.room.init
 import dev.seenu.prism.sample.app.data.SampleDatabase
+import dev.seenu.prism.sample.app.data.SampleAppColumnLabelProvider
 
 /**
  * Sample application demonstrating Prism initialization.
@@ -24,6 +25,7 @@ class SampleApplication : Application() {
 
         // Option A — Automatic discovery of all @PrismEntity annotated entities
         Prism.init(context = this, database = database, logger = PrintPrismLogger(minLevel = PrismLogLevel.VERBOSE))
+        Prism.columnLabelProvider = SampleAppColumnLabelProvider
 
         // Option B — Explicit registration (commented out, showing the alternative):
         // Prism.init(
