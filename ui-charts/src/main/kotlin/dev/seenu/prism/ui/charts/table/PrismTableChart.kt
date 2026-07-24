@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -121,7 +123,7 @@ fun PrismTableChart(
                 rowModifier = rowModifier.clickable { onRowClick(row) }
             }
 
-            Row(modifier = rowModifier.padding(vertical = 10.dp)) {
+            Row(modifier = rowModifier.height(IntrinsicSize.Min).padding(vertical = 10.dp)) {
                 values.forEachIndexed { cellIndex, value ->
                     if (cellIndex > 0) {
                         VerticalCellDivider(theme = theme)
@@ -164,12 +166,13 @@ private fun TableHeaderRow(
             .fillMaxWidth()
             .horizontalScroll(horizontalScrollState)
             .background(theme.tableHeaderBackgroundColor)
+            .height(IntrinsicSize.Min)
             .testTag(TABLE_HEADER_SCROLL_TAG)
             .padding(vertical = 12.dp)
     ) {
         columns.forEachIndexed { index, column ->
             if (index > 0) {
-                VerticalCellDivider(theme = theme, isHeader = true)
+                VerticalCellDivider(theme = theme)
             }
             BasicText(
                 text = column,
@@ -192,11 +195,11 @@ private fun TableHeaderRow(
 }
 
 @Composable
-private fun VerticalCellDivider(theme: ChartTheme, isHeader: Boolean = false) {
+private fun VerticalCellDivider(theme: ChartTheme) {
     Box(
         modifier = Modifier
             .width(1.dp)
-            .height(if (isHeader) 20.dp else 16.dp)
+            .fillMaxHeight()
             .background(theme.tableCellBorderColor)
     )
 }
