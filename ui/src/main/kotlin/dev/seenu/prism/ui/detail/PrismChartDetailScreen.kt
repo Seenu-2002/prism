@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,10 +33,13 @@ import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.ChartType
 import dev.seenu.prism.core.model.DataPoint
+import dev.seenu.prism.core.model.RecordTablePage
 import dev.seenu.prism.core.result.PrismResult
 import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
+import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.table.toTableRecordQuery
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 import kotlinx.coroutines.flow.first
 
@@ -48,6 +52,7 @@ import kotlinx.coroutines.flow.first
  *
  * @param chartId   The ID of the chart to display.
  * @param onBack    Callback invoked when the user presses the back navigation icon.
+ * @param onShowDrilldown Callback invoked when user requests drilldown records for selection.
  * @param modifier  [Modifier] for layout customization.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,12 +60,15 @@ import kotlinx.coroutines.flow.first
 fun PrismChartDetailScreen(
     chartId: String,
     onBack: () -> Unit,
+    onShowDrilldown: (chartId: String, selectedXAxisValue: String, selectedXAxisIsNull: Boolean) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val chartTheme = LocalPrismChartTheme.current
     var config by remember { mutableStateOf<ChartConfig?>(null) }
     var chartData by remember { mutableStateOf<ChartData?>(null) }
+    var tablePage by remember { mutableStateOf<RecordTablePage?>(null) }
     var selectedPoint by remember { mutableStateOf<DataPoint?>(null) }
+    var selectedRow by remember { mutableStateOf<Map<String, String?>?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -68,7 +76,6 @@ fun PrismChartDetailScreen(
         val logger = Prism.logger
         logger.debug(TAG, "Loading chart detail for id='$chartId'")
 
-        // Resolve ChartConfig from the store
         val foundConfig = Prism.configStore.getChartConfigs().first()
             .firstOrNull { it.id == chartId }
 
@@ -81,14 +88,40 @@ fun PrismChartDetailScreen(
         config = foundConfig
         logger.debug(TAG, "Config resolved: '${foundConfig.title}' (type=${foundConfig.chartType})")
 
-        when (val result = Prism.dataSource.executeQuery(foundConfig)) {
-            is PrismResult.Success -> {
-                logger.info(TAG, "Chart detail loaded: ${result.data.dataPoints.size} data points for '${foundConfig.title}'")
-                chartData = result.data
+        if (foundConfig.chartType == ChartType.TABLE) {
+            when (val result = Prism.dataSource.queryRecords(foundConfig.toTableRecordQuery(TABLE_DETAIL_LIMIT))) {
+                is PrismResult.Success -> {
+                    logger.info(TAG, "Table detail loaded: ${result.data.rows.size} rows for '${foundConfig.title}'")
+                    tablePage = result.data
+                    errorMessage = null
+                }
+
+                is PrismResult.Error -> {
+                    logger.error(
+                        TAG,
+                        "Failed to load table detail for '${foundConfig.title}': ${result.exception.message}"
+                    )
+                    errorMessage = result.exception.message ?: "Unable to load table data"
+                }
             }
-            is PrismResult.Error -> {
-                logger.error(TAG, "Failed to load chart detail for '${foundConfig.title}': ${result.exception.message}")
-                errorMessage = result.exception.message
+        } else {
+            when (val result = Prism.dataSource.executeQuery(foundConfig)) {
+                is PrismResult.Success -> {
+                    logger.info(
+                        TAG,
+                        "Chart detail loaded: ${result.data.dataPoints.size} data points for '${foundConfig.title}'"
+                    )
+                    chartData = result.data
+                    errorMessage = null
+                }
+
+                is PrismResult.Error -> {
+                    logger.error(
+                        TAG,
+                        "Failed to load chart detail for '${foundConfig.title}': ${result.exception.message}"
+                    )
+                    errorMessage = result.exception.message ?: "Unable to load chart data"
+                }
             }
         }
         isLoading = false
@@ -98,6 +131,8 @@ fun PrismChartDetailScreen(
         Prism.logger.debug(TAG, "Data point selected: label='${point.label}' value=${point.value}")
         selectedPoint = point
     }
+
+    val drilldownCriteria = buildDrilldownCriteriaForSelection(config, selectedPoint)
 
     Scaffold(
         modifier = modifier,
@@ -130,6 +165,7 @@ fun PrismChartDetailScreen(
                         CircularProgressIndicator()
                     }
                 }
+
                 errorMessage != null -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -142,55 +178,120 @@ fun PrismChartDetailScreen(
                         )
                     }
                 }
+
                 else -> {
                     val currentConfig = config
                     val currentData = chartData
-                    if (currentConfig != null && currentData != null) {
+                    val currentTablePage = tablePage
+                    if (currentConfig != null) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
                         ) {
                             when (currentConfig.chartType) {
-                                ChartType.LINE -> PrismLineChart(
-                                    data = currentData,
-                                    theme = chartTheme,
-                                    selectedDataPoint = selectedPoint,
-                                    onDataPointClick = onPointClick
-                                )
-                                ChartType.BAR -> PrismBarChart(
-                                    data = currentData,
-                                    theme = chartTheme,
-                                    selectedDataPoint = selectedPoint,
-                                    onDataPointClick = onPointClick
-                                )
-                                ChartType.PIE -> PrismPieChart(
-                                    data = currentData,
-                                    theme = chartTheme,
-                                    selectedDataPoint = selectedPoint,
-                                    onDataPointClick = onPointClick
-                                )
+                                ChartType.LINE -> currentData?.let {
+                                    PrismLineChart(
+                                        data = it,
+                                        theme = chartTheme,
+                                        selectedDataPoint = selectedPoint,
+                                        onDataPointClick = onPointClick
+                                    )
+                                }
+
+                                ChartType.BAR -> currentData?.let {
+                                    PrismBarChart(
+                                        data = it,
+                                        theme = chartTheme,
+                                        selectedDataPoint = selectedPoint,
+                                        onDataPointClick = onPointClick
+                                    )
+                                }
+
+                                ChartType.PIE -> currentData?.let {
+                                    PrismPieChart(
+                                        data = it,
+                                        theme = chartTheme,
+                                        selectedDataPoint = selectedPoint,
+                                        onDataPointClick = onPointClick
+                                    )
+                                }
+
+                                ChartType.TABLE -> {
+                                    if (currentTablePage != null) {
+                                        PrismTableChart(
+                                            page = currentTablePage,
+                                            modifier = Modifier.fillMaxSize(),
+                                            theme = chartTheme,
+                                            selectedRow = selectedRow,
+                                            onRowClick = { row -> selectedRow = row }
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "No table data available",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        selectedPoint?.let { point ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Text(
-                                        text = "Selected: ${point.label}",
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                    Text(
-                                        text = "Value: ${point.value}",
-                                        style = MaterialTheme.typography.bodyLarge
-                                    )
-                                    point.metadata.forEach { (key, value) ->
+                        if (currentConfig.chartType != ChartType.TABLE) {
+                            drilldownCriteria?.let { criteria ->
+                                val point = selectedPoint ?: return@let
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
                                         Text(
-                                            text = "$key: $value",
-                                            style = MaterialTheme.typography.bodyMedium
+                                            text = "Selected: ${point.label}",
+                                            style = MaterialTheme.typography.titleMedium
                                         )
+                                        Text(
+                                            text = "Value: ${point.value}",
+                                            style = MaterialTheme.typography.bodyLarge
+                                        )
+                                        point.metadata.forEach { (key, value) ->
+                                            Text(
+                                                text = "$key: $value",
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Button(
+                                            onClick = {
+                                                onShowDrilldown(chartId, criteria.xAxisValue, criteria.isXAxisNull)
+                                            }
+                                        ) {
+                                            Text(text = "Show drilldown (${criteria.summaryText})")
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            selectedRow?.let { row ->
+                                val rowCriteria = DrilldownCriteria.fromRow(currentConfig, row)
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.padding(16.dp)) {
+                                        Text(
+                                            text = "Selected: ${rowCriteria.summaryText}",
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Button(
+                                            onClick = {
+                                                onShowDrilldown(chartId, rowCriteria.xAxisValue, rowCriteria.isXAxisNull)
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(text = "Show drilldown (${rowCriteria.summaryText})")
+                                        }
                                     }
                                 }
                             }
@@ -203,3 +304,14 @@ fun PrismChartDetailScreen(
 }
 
 private const val TAG = "ChartDetailScreen"
+private const val TABLE_DETAIL_LIMIT = 100
+
+internal fun buildDrilldownCriteriaForSelection(
+    chartConfig: ChartConfig?,
+    selectedPoint: DataPoint?
+): DrilldownCriteria? {
+    if (chartConfig == null || chartConfig.chartType == ChartType.TABLE || selectedPoint == null) {
+        return null
+    }
+    return DrilldownCriteria.fromSelection(chartConfig, selectedPoint)
+}

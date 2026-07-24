@@ -192,6 +192,23 @@ interface ChartTheme {
     /** Angular gap between adjacent pie slices in degrees. Default: `1f`. */
     val sliceGapDegrees: Float get() = 1f
 
+    // ── Table chart ───────────────────────────────────────────────────────────
+
+    /** Background color for the table header row. Default: `Color(0xFFF5F5F5)`. */
+    val tableHeaderBackgroundColor: Color get() = Color(0xFFF5F5F5)
+
+    /** Color for the thick bottom border beneath the table header. Default: `Color(0xFF9E9E9E)`. */
+    val tableHeaderBorderColor: Color get() = Color(0xFF9E9E9E)
+
+    /** Color for vertical column-separator lines inside the table. Default: `Color(0xFFE0E0E0)`. */
+    val tableCellBorderColor: Color get() = Color(0xFFE0E0E0)
+
+    /** Alternate (odd-row) background color for table row striping. Default: `Color(0xFFFAFAFA)`. */
+    val tableRowAltBackgroundColor: Color get() = Color(0xFFFAFAFA)
+
+    /** Background color applied to the currently-selected table row. Default: `Color(0xFFE8EAF6)`. */
+    val tableSelectedRowBackgroundColor: Color get() = Color(0xFFE8EAF6)
+
     // ── Interaction ───────────────────────────────────────────────────────────
 
     /**

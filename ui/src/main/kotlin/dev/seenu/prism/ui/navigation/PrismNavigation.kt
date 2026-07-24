@@ -1,5 +1,7 @@
 package dev.seenu.prism.ui.navigation
 
+import android.util.Log
+import android.util.Base64
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
@@ -11,6 +13,7 @@ import androidx.navigation.navArgument
 import dev.seenu.prism.ui.creator.PrismChartCreatorScreen
 import dev.seenu.prism.ui.dashboard.PrismDashboardScreen
 import dev.seenu.prism.ui.detail.PrismChartDetailScreen
+import dev.seenu.prism.ui.detail.PrismDrilldownRecordsScreen
 
 /**
  * Navigation routes for the Prism analytics UI.
@@ -25,13 +28,65 @@ object PrismRoutes {
     /** Chart detail screen for fullscreen viewing and drilldown. */
     const val DETAIL = "prism_detail/{chartId}"
 
+    /** Drilldown records screen for selected chart data point. */
+    const val DRILLDOWN = "prism_drilldown/{chartId}/{xAxisValue}/{xAxisIsNull}"
+    private const val ROUTE_ARG_ENCODING_PREFIX = "prismb64_"
+    private val ROUTE_ARG_PAYLOAD_REGEX = Regex("^[A-Za-z0-9_-]*$")
+
     /**
      * Builds the detail route for a specific chart.
      *
      * @param chartId The ID of the chart to view.
      * @return The navigation route string.
      */
-    fun detail(chartId: String) = "prism_detail/$chartId"
+    fun detail(chartId: String) = "prism_detail/${encodeRouteArg(chartId)}"
+
+    /**
+     * Builds the drilldown route for a selected x-axis value.
+     */
+    fun drilldown(chartId: String, xAxisValue: String, xAxisIsNull: Boolean = false): String {
+        return "prism_drilldown/${encodeRouteArg(chartId)}/${encodeRouteArg(xAxisValue)}/${encodeRouteArg(xAxisIsNull.toString())}"
+    }
+
+    internal fun encodeRouteArg(value: String): String {
+        val encoded = Base64.encodeToString(
+            value.toByteArray(Charsets.UTF_8),
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        return ROUTE_ARG_ENCODING_PREFIX + encoded
+    }
+
+    internal fun decodeRouteArg(value: String): String {
+        require(value.startsWith(ROUTE_ARG_ENCODING_PREFIX))
+        val payload = value.removePrefix(ROUTE_ARG_ENCODING_PREFIX)
+        require(ROUTE_ARG_PAYLOAD_REGEX.matches(payload))
+        val decodedBytes = Base64.decode(payload, Base64.URL_SAFE)
+        return decodedBytes.toString(Charsets.UTF_8)
+    }
+
+    internal fun decodeRouteArgOrNull(value: String): String? {
+        if (!value.startsWith(ROUTE_ARG_ENCODING_PREFIX)) {
+            return null
+        }
+        return runCatching { decodeRouteArg(value) }.getOrNull()
+    }
+
+    internal fun decodeBooleanRouteArgOrNull(value: String): Boolean? {
+        return when (decodeRouteArgOrNull(value)) {
+            "true" -> true
+            "false" -> false
+            else -> null
+        }
+    }
+
+    internal fun recoverFromMalformedRoute(
+        popBackStack: () -> Boolean,
+        navigateToDashboard: () -> Unit
+    ) {
+        if (!popBackStack()) {
+            navigateToDashboard()
+        }
+    }
 }
 
 /**
@@ -75,9 +130,82 @@ fun PrismNavHost(
             route = PrismRoutes.DETAIL,
             arguments = listOf(navArgument("chartId") { type = NavType.StringType })
         ) { backStackEntry ->
-            val chartId = backStackEntry.arguments?.getString("chartId") ?: return@composable
+            val encodedChartId = backStackEntry.arguments?.getString("chartId")
+            val chartId = encodedChartId?.let(PrismRoutes::decodeRouteArgOrNull)
+            if (chartId.isNullOrBlank()) {
+                Log.w(
+                    "PrismNavigation",
+                    "Ignoring detail navigation due to malformed chartId arg: '$encodedChartId'"
+                )
+                PrismRoutes.recoverFromMalformedRoute(
+                    popBackStack = { navController.popBackStack() },
+                    navigateToDashboard = { navController.navigate(PrismRoutes.DASHBOARD) }
+                )
+                return@composable
+            }
             PrismChartDetailScreen(
                 chartId = chartId,
+                onBack = { navController.popBackStack() },
+                onShowDrilldown = { selectedChartId, selectedXAxisValue, selectedXAxisIsNull ->
+                    navController.navigate(
+                        PrismRoutes.drilldown(
+                            chartId = selectedChartId,
+                            xAxisValue = selectedXAxisValue,
+                            xAxisIsNull = selectedXAxisIsNull
+                        )
+                    )
+                }
+            )
+        }
+
+        composable(
+            route = PrismRoutes.DRILLDOWN,
+            arguments = listOf(
+                navArgument("chartId") { type = NavType.StringType },
+                navArgument("xAxisValue") { type = NavType.StringType },
+                navArgument("xAxisIsNull") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val encodedChartId = backStackEntry.arguments?.getString("chartId")
+            val chartId = encodedChartId?.let(PrismRoutes::decodeRouteArgOrNull)
+            if (chartId == null) {
+                Log.w("PrismNavigation", "Ignoring drilldown navigation due to malformed chartId arg: '$encodedChartId'")
+                PrismRoutes.recoverFromMalformedRoute(
+                    popBackStack = { navController.popBackStack() },
+                    navigateToDashboard = { navController.navigate(PrismRoutes.DASHBOARD) }
+                )
+                return@composable
+            }
+            val encodedXAxisValue = backStackEntry.arguments?.getString("xAxisValue")
+            val xAxisValue = encodedXAxisValue?.let(PrismRoutes::decodeRouteArgOrNull)
+            if (xAxisValue == null) {
+                Log.w(
+                    "PrismNavigation",
+                    "Ignoring drilldown navigation due to malformed xAxisValue arg: '$encodedXAxisValue'"
+                )
+                PrismRoutes.recoverFromMalformedRoute(
+                    popBackStack = { navController.popBackStack() },
+                    navigateToDashboard = { navController.navigate(PrismRoutes.DASHBOARD) }
+                )
+                return@composable
+            }
+            val encodedXAxisIsNull = backStackEntry.arguments?.getString("xAxisIsNull")
+            val xAxisIsNull = encodedXAxisIsNull?.let(PrismRoutes::decodeBooleanRouteArgOrNull)
+            if (xAxisIsNull == null) {
+                Log.w(
+                    "PrismNavigation",
+                    "Ignoring drilldown navigation due to malformed xAxisIsNull arg: '$encodedXAxisIsNull'"
+                )
+                PrismRoutes.recoverFromMalformedRoute(
+                    popBackStack = { navController.popBackStack() },
+                    navigateToDashboard = { navController.navigate(PrismRoutes.DASHBOARD) }
+                )
+                return@composable
+            }
+            PrismDrilldownRecordsScreen(
+                chartId = chartId,
+                selectedXAxisValue = xAxisValue,
+                selectedXAxisIsNull = xAxisIsNull,
                 onBack = { navController.popBackStack() }
             )
         }

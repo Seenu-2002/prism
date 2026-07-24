@@ -33,12 +33,14 @@ import kotlin.math.roundToInt
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.core.model.DataSeries
+import dev.seenu.prism.core.model.RecordTablePage
 import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.contract.BarGrouping
 import dev.seenu.prism.ui.charts.contract.LegendOrientation
 import dev.seenu.prism.ui.charts.contract.LegendPosition
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
+import dev.seenu.prism.ui.charts.table.PrismTableChart
 import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
 
 /**
@@ -106,6 +108,19 @@ fun ChartsSampleScreen() {
     )
 
     val emptyData = ChartData(label = "Empty", dataPoints = emptyList())
+    val recordsPage = RecordTablePage(
+        columns = listOf("Date", "Category", "Amount", "Status"),
+        rows = listOf(
+            mapOf("Date" to "2026-07-01", "Category" to "Rent", "Amount" to "1200", "Status" to "Paid"),
+            mapOf("Date" to "2026-07-04", "Category" to "Groceries", "Amount" to "148", "Status" to "Paid"),
+            mapOf("Date" to "2026-07-07", "Category" to "Internet", "Amount" to "60", "Status" to "Pending"),
+            mapOf("Date" to "2026-07-12", "Category" to "Fuel", "Amount" to "45", "Status" to "Paid"),
+            mapOf("Date" to "2026-07-20", "Category" to "Dining", "Amount" to null, "Status" to "Reconciled")
+        ),
+        limit = 20,
+        offset = 0,
+        hasMore = false
+    )
 
     Column(
         modifier = Modifier
@@ -150,6 +165,10 @@ fun ChartsSampleScreen() {
                 theme = defaultTheme,
                 onDataPointClick = { selectedPoint = it }
             )
+        }
+
+        ChartSection(title = "Table Chart — Raw Records") {
+            PrismTableChart(page = recordsPage, theme = defaultTheme)
         }
 
         // Line Chart — Smooth (Bezier)

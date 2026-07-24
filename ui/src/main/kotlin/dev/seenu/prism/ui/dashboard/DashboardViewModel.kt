@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dev.seenu.prism.core.Prism
 import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartData
+import dev.seenu.prism.core.model.ChartType
 import dev.seenu.prism.core.result.PrismResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +48,10 @@ class DashboardViewModel : ViewModel() {
         logger.debug(TAG, "Loading chart data for ${configs.size} configs")
         val dataMap = mutableMapOf<String, ChartData>()
         configs.forEach { config ->
+            if (config.chartType == ChartType.TABLE) {
+                logger.verbose(TAG, "Skipping aggregate query for table chart '${config.title}'")
+                return@forEach
+            }
             when (val result = Prism.dataSource.executeQuery(config)) {
                 is PrismResult.Success -> {
                     dataMap[config.id] = result.data

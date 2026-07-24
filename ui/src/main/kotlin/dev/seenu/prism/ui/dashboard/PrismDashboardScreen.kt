@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -17,22 +18,32 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.seenu.prism.core.Prism
 import dev.seenu.prism.core.model.ChartConfig
+import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.ChartType
+import dev.seenu.prism.core.model.RecordTablePage
+import dev.seenu.prism.core.result.PrismResult
 import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
+import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.table.toTableRecordQuery
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 
 /**
@@ -56,7 +67,6 @@ fun PrismDashboardScreen(
     viewModel: DashboardViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val chartTheme = LocalPrismChartTheme.current
 
     Scaffold(
         modifier = modifier,
@@ -77,6 +87,7 @@ fun PrismDashboardScreen(
                     CircularProgressIndicator()
                 }
             }
+
             uiState.chartConfigs.isEmpty() -> {
                 Box(
                     modifier = Modifier
@@ -97,6 +108,7 @@ fun PrismDashboardScreen(
                     }
                 }
             }
+
             else -> {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 300.dp),
@@ -123,10 +135,36 @@ fun PrismDashboardScreen(
 @Composable
 private fun ChartCard(
     config: ChartConfig,
-    chartData: dev.seenu.prism.core.model.ChartData?,
+    chartData: ChartData?,
     onClick: () -> Unit
 ) {
     val chartTheme = LocalPrismChartTheme.current
+    var tablePage by remember(config.id) { mutableStateOf<RecordTablePage?>(null) }
+    var tableErrorMessage by remember(config.id) { mutableStateOf<String?>(null) }
+    var isTableLoading by remember(config.id) { mutableStateOf(config.chartType == ChartType.TABLE) }
+
+    LaunchedEffect(config) {
+        if (config.chartType != ChartType.TABLE) {
+            tablePage = null
+            tableErrorMessage = null
+            isTableLoading = false
+            return@LaunchedEffect
+        }
+
+        isTableLoading = true
+        when (val result = Prism.dataSource.queryRecords(config.toTableRecordQuery(TABLE_CARD_LIMIT))) {
+            is PrismResult.Success -> {
+                tablePage = result.data
+                tableErrorMessage = null
+            }
+
+            is PrismResult.Error -> {
+                tablePage = null
+                tableErrorMessage = result.exception.message ?: "Unable to load table data"
+            }
+        }
+        isTableLoading = false
+    }
 
     Card(
         modifier = Modifier
@@ -140,7 +178,56 @@ private fun ChartCard(
                 modifier = Modifier.padding(bottom = 8.dp)
             )
 
-            if (chartData != null) {
+            if (config.chartType == ChartType.TABLE) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                ) {
+                    when {
+                        isTableLoading -> Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+
+                        tableErrorMessage != null -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = tableErrorMessage ?: "Unable to load table data",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+
+                        tablePage != null -> tablePage?.let {
+                            PrismTableChart(
+                                page = it,
+                                modifier = Modifier.fillMaxSize(),
+                                theme = chartTheme
+                            )
+                        }
+
+                        else -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "No table data available",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else if (chartData != null) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -150,6 +237,7 @@ private fun ChartCard(
                         ChartType.LINE -> PrismLineChart(data = chartData, theme = chartTheme)
                         ChartType.BAR -> PrismBarChart(data = chartData, theme = chartTheme)
                         ChartType.PIE -> PrismPieChart(data = chartData, theme = chartTheme)
+                        ChartType.TABLE -> Unit
                     }
                 }
             } else {
@@ -165,3 +253,5 @@ private fun ChartCard(
         }
     }
 }
+
+private const val TABLE_CARD_LIMIT = 20
