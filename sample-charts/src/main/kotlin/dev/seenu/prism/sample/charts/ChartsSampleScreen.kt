@@ -171,7 +171,9 @@ fun ChartsSampleScreen() {
             PrismTableChart(
                 page = recordsPage,
                 theme = defaultTheme,
-                columnLabel = { it.replace("_", " ").replaceFirstChar { c -> c.uppercase() } }
+                columnLabel = { columnName ->
+                    DemoTableLabelProvider.resolveLabel("transactions", columnName)
+                }
             )
         }
 
