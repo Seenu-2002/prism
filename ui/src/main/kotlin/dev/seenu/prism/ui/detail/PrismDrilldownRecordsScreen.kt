@@ -37,6 +37,7 @@ import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.RecordTablePage
 import dev.seenu.prism.core.result.PrismResult
 import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.formatting.ChartDisplayValueFormatterProvider
 import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 import kotlinx.coroutines.flow.first
@@ -92,7 +93,16 @@ fun PrismDrilldownRecordsScreen(
         }
 
         chartConfig = foundConfig
-        criteria = DrilldownCriteria.fromXAxisValue(foundConfig, selectedXAxisValue, selectedXAxisIsNull)
+        val displayValueFormatter = ChartDisplayValueFormatterProvider.buildChartValueFormatter(
+            schemas = schemas,
+            tableName = foundConfig.tableName
+        )
+        criteria = DrilldownCriteria.fromXAxisValue(
+            chartConfig = foundConfig,
+            xAxisValue = selectedXAxisValue,
+            isXAxisNull = selectedXAxisIsNull,
+            displayValueFormatter = displayValueFormatter
+        )
         offset = 0
         errorMessage = null
     }

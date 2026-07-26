@@ -147,7 +147,17 @@ fun PrismChartDetailScreen(
         selectedPoint = point
     }
 
-    val drilldownCriteria = buildDrilldownCriteriaForSelection(config, selectedPoint)
+    val drilldownDisplayValueFormatter = config?.let {
+        ChartDisplayValueFormatterProvider.buildChartValueFormatter(
+            schemas = schemas,
+            tableName = it.tableName
+        )
+    }
+    val drilldownCriteria = buildDrilldownCriteriaForSelection(
+        chartConfig = config,
+        selectedPoint = selectedPoint,
+        displayValueFormatter = drilldownDisplayValueFormatter
+    )
 
     Scaffold(
         modifier = modifier,
@@ -310,7 +320,11 @@ fun PrismChartDetailScreen(
                             }
                         } else {
                             selectedRow?.let { row ->
-                                val rowCriteria = DrilldownCriteria.fromRow(currentConfig, row)
+                                val rowCriteria = DrilldownCriteria.fromRow(
+                                    chartConfig = currentConfig,
+                                    row = row,
+                                    displayValueFormatter = drilldownDisplayValueFormatter
+                                )
                                 Card(modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.padding(16.dp)) {
                                         Text(
@@ -342,10 +356,15 @@ private const val TABLE_DETAIL_LIMIT = 100
 
 internal fun buildDrilldownCriteriaForSelection(
     chartConfig: ChartConfig?,
-    selectedPoint: DataPoint?
+    selectedPoint: DataPoint?,
+    displayValueFormatter: ((String) -> String)? = null
 ): DrilldownCriteria? {
     if (chartConfig == null || chartConfig.chartType == ChartType.TABLE || selectedPoint == null) {
         return null
     }
-    return DrilldownCriteria.fromSelection(chartConfig, selectedPoint)
+    return DrilldownCriteria.fromSelection(
+        chartConfig = chartConfig,
+        selectedPoint = selectedPoint,
+        displayValueFormatter = displayValueFormatter
+    )
 }

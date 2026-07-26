@@ -112,43 +112,34 @@ class DefaultUiValueFormatterRegistry : UiValueFormatterRegistry {
 
     /**
      * Attempts to parse a date string in the following order:
-     * 1. Epoch milliseconds (Long, values typically 1e12-1e13 for recent dates)
-     * 2. Epoch seconds (Long, values typically 1e9-1e10 for recent dates)
+     * 1. Epoch milliseconds (Long)
+     * 2. Epoch seconds (Long)
      * 3. ISO-8601 datetime strings (in order):
      *    - OffsetDateTime (e.g., "2021-01-01T00:00:00+05:00")
      *    - Instant (e.g., "2021-01-01T00:00:00Z")
      *    - LocalDateTime (interpreted in configured timezone)
      *    - LocalDate (start-of-day in configured timezone)
      *
-     * Parse order uses strict precedence: heuristic to distinguish millis from seconds,
-     * then try millis with safe bounds, then try seconds as fallback.
-     *
      * @param raw The raw date string.
      * @return An Instant if parsing succeeds, or null if all formats fail.
      */
     private fun parseDateValue(raw: String): Instant? {
         raw.toLongOrNull()?.let { valueAsLong ->
-            // Heuristic to distinguish epoch millis from epoch seconds:
-            // - Epoch millis for 2021-01-01: ~1.6e12
-            // - Epoch seconds for 2021-01-01: ~1.6e9
-            // Use 1e10 as the threshold: values >= 1e10 are likely millis, < 1e10 are likely seconds
-            
-            if (valueAsLong >= 1e10.toLong()) {
-                // Treat as epoch milliseconds (typical range: 1e12 - 1e13)
+            // 11+ digit integers represent epoch millis in common storage formats;
+            // 10-digit integers represent epoch seconds.
+            val numericChars = raw.removePrefix("-")
+            if (numericChars.length > 10) {
                 try {
                     return Instant.ofEpochMilli(valueAsLong)
                 } catch (e: Exception) {
-                    // Fall through to seconds
+                    // Fall through to epoch seconds
                 }
             }
-            
-            // Treat as epoch seconds
-            if (valueAsLong >= 0) {
-                try {
-                    return Instant.ofEpochSecond(valueAsLong)
-                } catch (e: Exception) {
-                    // Continue to ISO-8601 formats
-                }
+
+            try {
+                return Instant.ofEpochSecond(valueAsLong)
+            } catch (e: Exception) {
+                // Continue to ISO-8601 formats
             }
         }
 
