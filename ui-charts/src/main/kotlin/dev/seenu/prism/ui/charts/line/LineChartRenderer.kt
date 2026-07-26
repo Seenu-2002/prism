@@ -81,6 +81,7 @@ internal object LineChartRenderer {
         // This is distinct from genuinely empty data, which the composable routes to EmptyChart.
         if (visibleSeries.isEmpty()) {
             val fallbackMaxValue = 1.0
+            val fallbackMinValue = 0.0
             val boundsThemeAllHidden = if (skipYAxis) {
                 object : ChartTheme by theme { override val showYAxisLabels: Boolean get() = false }
             } else theme
@@ -105,7 +106,7 @@ internal object LineChartRenderer {
                 drawAxes(bounds, theme)
             }
             if (theme.showYAxisLabels && !skipYAxis) {
-                drawYAxisLabels(bounds, niceScale.ticks, niceScale.niceMax, theme, textMeasurer, valueFormatter)
+                drawYAxisLabels(bounds, niceScale.ticks, niceScale.niceMax, fallbackMinValue, theme, textMeasurer, valueFormatter)
             }
             return
         }
@@ -164,7 +165,7 @@ internal object LineChartRenderer {
 
         // 4. Y-axis labels (skipped when the panel canvas handles them)
         if (theme.showYAxisLabels && !skipYAxis) {
-            drawYAxisLabels(bounds, niceScale.ticks, niceScale.niceMax, theme, textMeasurer, valueFormatter)
+            drawYAxisLabels(bounds, niceScale.ticks, niceScale.niceMax, minValue, theme, textMeasurer, valueFormatter)
         }
 
         val stepX = if (categoryCount > 1) bounds.width / (categoryCount - 1) else 0f
@@ -259,12 +260,14 @@ internal object LineChartRenderer {
      *
      * @param ticks        Y-axis tick values (from [NiceScale.ticks]).
      * @param niceMax      Maximum Y-axis value (from [NiceScale.niceMax]).
+     * @param minValue     Minimum Y-axis value (data minimum).
      * @param theme        The chart theme.
      * @param textMeasurer Text measurer from `rememberTextMeasurer()`.
      */
     fun DrawScope.drawYAxisPanel(
         ticks: List<Double>,
         niceMax: Double,
+        minValue: Double,
         theme: ChartTheme,
         textMeasurer: TextMeasurer,
         valueFormatter: ((String) -> String)? = null
@@ -293,7 +296,7 @@ internal object LineChartRenderer {
                 right = size.width,
                 bottom = axisBottom
             )
-            drawYAxisLabels(panelBounds, ticks, niceMax, theme, textMeasurer, valueFormatter)
+            drawYAxisLabels(panelBounds, ticks, niceMax, minValue, theme, textMeasurer, valueFormatter)
         }
     }
 

@@ -230,6 +230,7 @@ fun PrismLineChart(
                     drawYAxisPanel(
                         ticks = niceScale.ticks,
                         niceMax = niceScale.niceMax,
+                        minValue = minValue,
                         theme = plotTheme,
                         textMeasurer = textMeasurer,
                         valueFormatter = valueFormatter

@@ -35,11 +35,12 @@ internal fun DrawScope.drawAxes(bounds: ChartBounds, theme: ChartTheme) {
  * Draws Y-axis tick marks and value labels to the left of the plot area.
  *
  * Tick marks and labels are drawn for each value in [ticks], positioned
- * proportionally to [niceMax].
+ * proportionally between [minValue] and [niceMax].
  *
  * @param bounds          The inner plot area.
  * @param ticks           List of Y-axis tick values (from [NiceScale.ticks]).
  * @param niceMax         The maximum Y-axis value (from [NiceScale.niceMax]).
+ * @param minValue        The minimum Y-axis value (data minimum or 0 for bar charts).
  * @param theme           The chart theme supplying label style and gap.
  * @param textMeasurer    Text measurer from `rememberTextMeasurer()`.
  * @param valueFormatter  Optional callback to format numeric values for display. If provided,
@@ -50,13 +51,15 @@ internal fun DrawScope.drawYAxisLabels(
     bounds: ChartBounds,
     ticks: List<Double>,
     niceMax: Double,
+    minValue: Double,
     theme: ChartTheme,
     textMeasurer: TextMeasurer,
     valueFormatter: ((String) -> String)? = null
 ) {
     val gapPx = theme.axisLabelGap.toPx()
+    val valueRange = niceMax - minValue
     for (tick in ticks) {
-        val fraction = if (niceMax > 0) (tick / niceMax).toFloat() else 0f
+        val fraction = if (valueRange > 0) ((tick - minValue) / valueRange).toFloat() else 0f
         val y = bounds.bottom - fraction * bounds.height
 
         // Short tick mark on the axis

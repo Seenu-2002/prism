@@ -97,7 +97,7 @@ internal object BarChartRenderer {
             if (skipYAxis) {
                 drawLine(theme.axisColor, Offset(bounds.left, bounds.bottom), Offset(bounds.right, bounds.bottom), strokeWidth = theme.strokeWidth.toPx())
             } else drawAxes(bounds, theme)
-            if (theme.showYAxisLabels && !skipYAxis) drawYAxisLabels(bounds, niceScale.ticks, niceScale.niceMax, theme, textMeasurer, valueFormatter)
+            if (theme.showYAxisLabels && !skipYAxis) drawYAxisLabels(bounds, niceScale.ticks, niceScale.niceMax, 0.0, theme, textMeasurer, valueFormatter)
             return
         }
 
@@ -160,7 +160,7 @@ internal object BarChartRenderer {
         } else drawAxes(bounds, theme)
 
         // 5. Y-axis labels
-        if (theme.showYAxisLabels && !skipYAxis) drawYAxisLabels(bounds, niceScale.ticks, niceScale.niceMax, theme, textMeasurer, valueFormatter)
+        if (theme.showYAxisLabels && !skipYAxis) drawYAxisLabels(bounds, niceScale.ticks, niceScale.niceMax, 0.0, theme, textMeasurer, valueFormatter)
 
         // 6. X-axis labels — one per category, centered under the category slot.
         if (theme.showXAxisLabels) {
@@ -206,12 +206,14 @@ internal object BarChartRenderer {
      *
      * @param ticks        Y-axis tick values (from [NiceScale.ticks]).
      * @param niceMax      Maximum Y-axis value (from [NiceScale.niceMax]).
+     * @param minValue     Minimum Y-axis value (always 0.0 for bar charts).
      * @param theme        The chart theme.
      * @param textMeasurer Text measurer from `rememberTextMeasurer()`.
      */
     fun DrawScope.drawYAxisPanel(
         ticks: List<Double>,
         niceMax: Double,
+        minValue: Double,
         theme: ChartTheme,
         textMeasurer: TextMeasurer,
         valueFormatter: ((String) -> String)? = null
@@ -240,7 +242,7 @@ internal object BarChartRenderer {
                 right = size.width,
                 bottom = axisBottom
             )
-            drawYAxisLabels(panelBounds, ticks, niceMax, theme, textMeasurer, valueFormatter)
+            drawYAxisLabels(panelBounds, ticks, niceMax, minValue, theme, textMeasurer, valueFormatter)
         }
     }
 }

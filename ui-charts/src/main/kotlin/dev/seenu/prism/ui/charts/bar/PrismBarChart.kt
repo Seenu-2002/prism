@@ -261,6 +261,7 @@ fun PrismBarChart(
                     drawYAxisPanel(
                         ticks = niceScale.ticks,
                         niceMax = niceScale.niceMax,
+                        minValue = 0.0,
                         theme = plotTheme,
                         textMeasurer = textMeasurer,
                         valueFormatter = valueFormatter
