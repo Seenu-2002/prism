@@ -92,6 +92,9 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  *                            [ChartTheme.legendDisabledAlpha]. Hoisted — the parent manages state.
  * @param onLegendItemClick   Callback fired when the user taps a [PrismChartLegend] item.
  *                            Receives the series name. `null` disables legend tap detection.
+ * @param valueFormatter      Optional callback to format axis label and tooltip values. When provided,
+ *                            it is applied to numeric display values. If not provided or throws,
+ *                            defaults are used.
  */
 @Composable
 fun PrismBarChart(

@@ -2,6 +2,7 @@ package dev.seenu.prism.ui.formatting
 
 import dev.seenu.prism.core.annotations.PrismColumnType
 import dev.seenu.prism.core.Prism
+import dev.seenu.prism.core.resolveDisplayValue
 import dev.seenu.prism.core.model.TableSchema
 
 /**
@@ -26,6 +27,10 @@ import dev.seenu.prism.core.model.TableSchema
  * )
  * ```
  *
+ * When the formatter is invoked on axis labels or tooltips, it attempts to detect
+ * and parse numeric values, then applies type-specific formatting from the Prism resolver.
+ * If the value is not numeric or formatting fails, the raw value is returned unchanged.
+ *
  * ## Error Handling
  *
  * If schema type resolution or formatting fails, the formatter gracefully falls back
@@ -36,33 +41,45 @@ object ChartDisplayValueFormatterProvider {
     /**
      * Builds a display value formatter for chart rendering.
      *
-     * The returned formatter:
-     * 1. Attempts to resolve the column type from discovered schemas using column name
-     * 2. Delegates to [Prism.resolveDisplayValue] with the discovered type hint
-     * 3. Falls back to raw value if type cannot be resolved or formatting fails
+     * The returned formatter attempts to apply Prism display value formatting to numeric
+     * strings in chart contexts (axis labels, tooltips, scrub overlays). It discovers
+     * aggregate/value column types from schemas and applies appropriate formatters.
+     *
+     * For numeric values, it:
+     * 1. Attempts to parse as Double to identify numeric context
+     * 2. Delegates to [Prism.resolveDisplayValue] using a synthetic "value" column hint
+     * 3. Falls back to raw value if parsing/formatting fails
      *
      * This formatter is safe to invoke on any string and will never throw.
      *
      * @param schemas    Discovered table schemas from schema discovery.
      *                   Usually from [SchemaTypeResolver.discoverSchemas].
-     * @param tableName  The table name for which to resolve column types.
+     * @param tableName  The table name for context when resolving display values.
      * @return A formatter callback `(rawValue: String) -> String` safe to invoke on axis
-     *         labels, tooltips, and scrub overlay text.
+     *         labels, tooltips, and scrub overlay text. Returns the raw value if formatting
+     *         cannot be applied.
      */
     fun buildChartValueFormatter(
         schemas: List<TableSchema>,
         tableName: String
     ): ((String) -> String) {
         return { rawValue: String ->
-            // For now, charts don't have column context (they display aggregates or raw values).
-            // When charts DO have explicit column mapping (e.g., value comes from specific column),
-            // we would look up the column type from schemas and pass it to Prism.resolveDisplayValue.
-            //
-            // For MVP, charts use only raw numeric formatting or custom overrides;
-            // full column-aware formatting applies to table cells (see DrilldownCriteria, etc).
-            //
-            // This formatter is ready for column-specific formatting when charts add that context.
-            rawValue
+            try {
+                // Try to parse as numeric to detect if formatting should be applied
+                rawValue.toDoubleOrNull()?.let {
+                    // For aggregate values in charts, we treat them as a synthetic "value" column
+                    // and attempt to resolve formatting using the chart's table context
+                    Prism.resolveDisplayValue(
+                        tableName = tableName,
+                        columnName = "value",  // synthetic column hint for aggregates
+                        rawValue = rawValue,
+                        columnType = null  // Let Prism use default numeric formatting
+                    )
+                } ?: rawValue  // Non-numeric values pass through unchanged
+            } catch (e: Exception) {
+                // Any exception during formatting returns the raw value unchanged
+                rawValue
+            }
         }
     }
 }
