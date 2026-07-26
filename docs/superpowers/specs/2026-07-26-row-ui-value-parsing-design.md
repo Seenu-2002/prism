@@ -90,7 +90,10 @@ This preserves contract-first layering and backend portability.
 - Accepted DATE raw formats for built-in parser (in order):
   1. epoch milliseconds (integer string),
   2. epoch seconds (integer string, converted to millis),
-  3. ISO-8601 datetime/date strings parseable by java.time defaults.
+  3. ISO-8601 strings:
+     - `OffsetDateTime` / `Instant`: use encoded offset/UTC instant, then display in configured `zoneId`.
+     - `LocalDateTime`: interpret in configured `zoneId`.
+     - `LocalDate`: interpret as start-of-day in configured `zoneId`.
 - If no date parser matches, return raw value unchanged.
 
 ## Failure behavior
@@ -192,6 +195,8 @@ data class UiValueFormattingConfig(
     val zoneId: ZoneId = ZoneId.systemDefault(),
     val dateStyle: FormatStyle = FormatStyle.MEDIUM,
     val timeStyle: FormatStyle = FormatStyle.SHORT,
+    val useGroupingForNumbers: Boolean = true,
+    val maxFractionDigits: Int = 2,
     val trueLabel: String = "True",
     val falseLabel: String = "False"
 )
@@ -235,6 +240,10 @@ Schema-type hint contract (locked):
 - No new `:db-room` payload changes are required.
 - UI resolves `PrismColumnType` via existing `SchemaProvider.discoverSchema()` using `(tableName, columnName)`.
 - Resolver input always includes `columnType` when known; otherwise `null` and precedence rules apply.
+- For chart surfaces where `columnType` cannot be determined, formatter must:
+  - apply column/table override if configured,
+  - skip type-default parsing,
+  - return raw value fallback when no override exists.
 
 ---
 
