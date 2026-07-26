@@ -141,9 +141,8 @@ internal fun DrawScope.drawXAxisLabels(
 
         val result = textMeasurer.measure(label, theme.axisLabelStyle)
         val textX = x - result.size.width / 2f
-        if (textX >= 0f && textX + result.size.width <= size.width) {
-            drawText(result, topLeft = Offset(textX, baselineY))
-        }
+        val clampedX = textX.coerceIn(0f, (size.width - result.size.width).coerceAtLeast(0f))
+        drawText(result, topLeft = Offset(clampedX, baselineY))
         lastDrawnX = x
     }
 }
