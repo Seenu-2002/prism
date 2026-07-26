@@ -41,14 +41,15 @@ object ChartDisplayValueFormatterProvider {
     /**
      * Builds a display value formatter for chart rendering.
      *
-     * The returned formatter attempts to apply Prism display value formatting to numeric
-     * strings in chart contexts (axis labels, tooltips, scrub overlays). It discovers
-     * aggregate/value column types from schemas and applies appropriate formatters.
+     * The returned formatter attempts to apply Prism display value formatting to all
+     * strings in chart contexts (axis labels, tooltips, scrub overlays), whether numeric
+     * or not. It delegates to [Prism.resolveDisplayValue] which handles type-specific
+     * formatting based on available context.
      *
-     * For numeric values, it:
-     * 1. Attempts to parse as Double to identify numeric context
-     * 2. Delegates to [Prism.resolveDisplayValue] using a synthetic "value" column hint
-     * 3. Falls back to raw value if parsing/formatting fails
+     * For all values, it:
+     * 1. Delegates directly to [Prism.resolveDisplayValue] using synthetic "value" column
+     * 2. Allows resolver to determine if/how to format based on type hints
+     * 3. Falls back to raw value if formatting fails
      *
      * This formatter is safe to invoke on any string and will never throw.
      *
@@ -65,17 +66,15 @@ object ChartDisplayValueFormatterProvider {
     ): ((String) -> String) {
         return { rawValue: String ->
             try {
-                // Try to parse as numeric to detect if formatting should be applied
-                rawValue.toDoubleOrNull()?.let {
-                    // For aggregate values in charts, we treat them as a synthetic "value" column
-                    // and attempt to resolve formatting using the chart's table context
-                    Prism.resolveDisplayValue(
-                        tableName = tableName,
-                        columnName = "value",  // synthetic column hint for aggregates
-                        rawValue = rawValue,
-                        columnType = null  // Let Prism use default numeric formatting
-                    )
-                } ?: rawValue  // Non-numeric values pass through unchanged
+                // Route all chart display text through resolver path
+                // For aggregate values in charts, treat as synthetic "value" column
+                // and let Prism.resolveDisplayValue determine if/how to format
+                Prism.resolveDisplayValue(
+                    tableName = tableName,
+                    columnName = "value",  // synthetic column hint for aggregates
+                    rawValue = rawValue,
+                    columnType = null  // Let Prism use type detection or defaults
+                ) ?: rawValue  // Null result returns raw value unchanged
             } catch (e: Exception) {
                 // Any exception during formatting returns the raw value unchanged
                 rawValue

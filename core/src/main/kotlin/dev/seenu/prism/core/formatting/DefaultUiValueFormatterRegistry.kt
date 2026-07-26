@@ -112,41 +112,54 @@ class DefaultUiValueFormatterRegistry : UiValueFormatterRegistry {
 
     /**
      * Attempts to parse a date string in the following order:
-     * 1. Epoch milliseconds (Long)
-     * 2. Epoch seconds (Long, converted to millis)
+     * 1. Epoch milliseconds (Long, values typically 1e12-1e13 for recent dates)
+     * 2. Epoch seconds (Long, values typically 1e9-1e10 for recent dates)
      * 3. ISO-8601 datetime strings (in order):
      *    - OffsetDateTime (e.g., "2021-01-01T00:00:00+05:00")
      *    - Instant (e.g., "2021-01-01T00:00:00Z")
      *    - LocalDateTime (interpreted in configured timezone)
      *    - LocalDate (start-of-day in configured timezone)
      *
-     * Note: OffsetDateTime and Instant are grouped alternatives in the spec but tried
-     * sequentially here, with OffsetDateTime first as it is more specific (explicit offset).
-     * This ordering provides sensible fallback behavior.
+     * Parse order uses strict precedence: heuristic to distinguish millis from seconds,
+     * then try millis with safe bounds, then try seconds as fallback.
      *
      * @param raw The raw date string.
      * @return An Instant if parsing succeeds, or null if all formats fail.
      */
     private fun parseDateValue(raw: String): Instant? {
-        // 1. Try epoch milliseconds
-        raw.toLongOrNull()?.let { millis ->
-            return if (millis > 1e10) { // Likely millis (> 2286-11-20)
-                Instant.ofEpochMilli(millis)
-            } else { // Likely seconds (< 2286-11-20)
-                // Could be seconds, but need to distinguish from very old timestamps
-                // Use heuristic: if < 1e10, treat as seconds
-                Instant.ofEpochSecond(millis)
+        raw.toLongOrNull()?.let { valueAsLong ->
+            // Heuristic to distinguish epoch millis from epoch seconds:
+            // - Epoch millis for 2021-01-01: ~1.6e12
+            // - Epoch seconds for 2021-01-01: ~1.6e9
+            // Use 1e10 as the threshold: values >= 1e10 are likely millis, < 1e10 are likely seconds
+            
+            if (valueAsLong >= 1e10.toLong()) {
+                // Treat as epoch milliseconds (typical range: 1e12 - 1e13)
+                try {
+                    return Instant.ofEpochMilli(valueAsLong)
+                } catch (e: Exception) {
+                    // Fall through to seconds
+                }
+            }
+            
+            // Treat as epoch seconds
+            if (valueAsLong >= 0) {
+                try {
+                    return Instant.ofEpochSecond(valueAsLong)
+                } catch (e: Exception) {
+                    // Continue to ISO-8601 formats
+                }
             }
         }
 
-        // 2. Try ISO-8601 OffsetDateTime
+        // 3. Try ISO-8601 OffsetDateTime
         try {
             return OffsetDateTime.parse(raw).toInstant()
         } catch (e: Exception) {
             // Continue
         }
 
-        // 3. Try ISO-8601 Instant
+        // 4. Try ISO-8601 Instant
         try {
             return Instant.parse(raw)
         } catch (e: Exception) {
@@ -155,7 +168,7 @@ class DefaultUiValueFormatterRegistry : UiValueFormatterRegistry {
 
         val config = Prism.uiValueFormattingConfig
 
-        // 4. Try ISO-8601 LocalDateTime (interpreted in configured timezone)
+        // 5. Try ISO-8601 LocalDateTime (interpreted in configured timezone)
         try {
             val ldt = LocalDateTime.parse(raw)
             return ldt.atZone(config.zoneId).toInstant()
@@ -163,7 +176,7 @@ class DefaultUiValueFormatterRegistry : UiValueFormatterRegistry {
             // Continue
         }
 
-        // 5. Try ISO-8601 LocalDate (interpreted as start-of-day in configured timezone)
+        // 6. Try ISO-8601 LocalDate (interpreted as start-of-day in configured timezone)
         try {
             val ld = LocalDate.parse(raw)
             return ld.atStartOfDay(config.zoneId).toInstant()

@@ -15,7 +15,8 @@ internal data class DrilldownCriteria(
     val xAxisValue: String,
     val isXAxisNull: Boolean,
     val xAxisColumnLabel: String,
-    val filters: List<Filter>
+    val filters: List<Filter>,
+    val displayValue: String? = null  // Formatted display value for summary text
 ) {
     val summaryText: String
         get() = if (isXAxisNull) {
@@ -23,7 +24,9 @@ internal data class DrilldownCriteria(
         } else if (xAxisValue.isEmpty()) {
             "$xAxisColumnLabel = \"\""
         } else {
-            "$xAxisColumnLabel = $xAxisValue"
+            // Use formatted displayValue if available, otherwise raw xAxisValue
+            val valueToDisplay = displayValue ?: xAxisValue
+            "$xAxisColumnLabel = $valueToDisplay"
         }
 
     fun toRecordQuery(chartConfig: ChartConfig, limit: Int, offset: Int): RecordQuery {
@@ -38,15 +41,18 @@ internal data class DrilldownCriteria(
         /**
          * Create criteria from a chart data point selection (e.g., clicking a line/bar/pie point).
          * Resolves the x-axis column label using [columnLabel] function.
+         * Optionally formats the display value using [displayValueFormatter].
          *
          * @param chartConfig The chart configuration context
          * @param selectedPoint The selected data point from the chart
          * @param columnLabel Function to resolve column names to display labels (defaults to Prism.resolveColumnLabel)
+         * @param displayValueFormatter Optional formatter for the display value in summary text
          */
         fun fromSelection(
             chartConfig: ChartConfig,
             selectedPoint: DataPoint,
-            columnLabel: (String) -> String = { Prism.resolveColumnLabel(chartConfig.tableName, it) }
+            columnLabel: (String) -> String = { Prism.resolveColumnLabel(chartConfig.tableName, it) },
+            displayValueFormatter: ((String) -> String)? = null
         ): DrilldownCriteria {
             val isNullSelection = selectedPoint.metadata.containsKey(
                 DataPointMetadata.nullMarkerKey(chartConfig.xAxisColumn)
@@ -58,41 +64,47 @@ internal data class DrilldownCriteria(
                     ?: selectedPoint.label
                     ?: ""
             }
-            return fromXAxisValue(chartConfig, selectedValue, isNullSelection, columnLabel)
+            return fromXAxisValue(chartConfig, selectedValue, isNullSelection, columnLabel, displayValueFormatter)
         }
 
         /**
          * Builds drilldown criteria from a raw table row by reading the x-axis column value.
          * Resolves the x-axis column label using [columnLabel] function.
+         * Optionally formats the display value using [displayValueFormatter].
          *
          * @param chartConfig The chart config whose [ChartConfig.xAxisColumn] identifies the filter column.
          * @param row         A row from [RecordTablePage.rows].
          * @param columnLabel Function to resolve column names to display labels (defaults to Prism.resolveColumnLabel)
+         * @param displayValueFormatter Optional formatter for the display value in summary text
          */
         fun fromRow(
             chartConfig: ChartConfig,
             row: Map<String, String?>,
-            columnLabel: (String) -> String = { Prism.resolveColumnLabel(chartConfig.tableName, it) }
+            columnLabel: (String) -> String = { Prism.resolveColumnLabel(chartConfig.tableName, it) },
+            displayValueFormatter: ((String) -> String)? = null
         ): DrilldownCriteria {
             val xAxisValue = row[chartConfig.xAxisColumn]
             val isNull = xAxisValue == null
-            return fromXAxisValue(chartConfig, xAxisValue ?: "", isNull, columnLabel)
+            return fromXAxisValue(chartConfig, xAxisValue ?: "", isNull, columnLabel, displayValueFormatter)
         }
 
         /**
          * Create criteria from an x-axis value (for line/bar chart category or manual construction).
          * Resolves the x-axis column label using [columnLabel] function.
+         * Optionally formats the display value using [displayValueFormatter].
          *
          * @param chartConfig The chart configuration context
          * @param xAxisValue The x-axis value (raw data value)
          * @param isXAxisNull Whether the x-axis value represents SQL NULL
          * @param columnLabel Function to resolve column names to display labels (defaults to Prism.resolveColumnLabel)
+         * @param displayValueFormatter Optional formatter for the display value in summary text
          */
         fun fromXAxisValue(
             chartConfig: ChartConfig,
             xAxisValue: String,
             isXAxisNull: Boolean = false,
-            columnLabel: (String) -> String = { Prism.resolveColumnLabel(chartConfig.tableName, it) }
+            columnLabel: (String) -> String = { Prism.resolveColumnLabel(chartConfig.tableName, it) },
+            displayValueFormatter: ((String) -> String)? = null
         ): DrilldownCriteria {
             val resolvedLabel = columnLabel(chartConfig.xAxisColumn)
             val xAxisFilter = if (isXAxisNull) {
@@ -108,12 +120,25 @@ internal data class DrilldownCriteria(
                     value = xAxisValue
                 )
             }
+
+            // Format display value if formatter provided, otherwise use raw value
+            val formattedValue = if (!isXAxisNull && displayValueFormatter != null) {
+                try {
+                    displayValueFormatter(xAxisValue)
+                } catch (e: Exception) {
+                    xAxisValue
+                }
+            } else {
+                null
+            }
+
             return DrilldownCriteria(
                 xAxisColumn = chartConfig.xAxisColumn,
                 xAxisValue = xAxisValue,
                 isXAxisNull = isXAxisNull,
                 xAxisColumnLabel = resolvedLabel,
-                filters = chartConfig.filters + xAxisFilter
+                filters = chartConfig.filters + xAxisFilter,
+                displayValue = formattedValue
             )
         }
     }

@@ -259,7 +259,8 @@ fun PrismBarChart(
                         minValue = 0.0,
                         maxValue = maxValue,
                         theme = plotTheme,
-                        textMeasurer = textMeasurer
+                        textMeasurer = textMeasurer,
+                        valueFormatter = valueFormatter
                     )
                 }
 
