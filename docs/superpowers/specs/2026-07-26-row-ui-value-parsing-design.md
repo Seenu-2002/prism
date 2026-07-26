@@ -87,6 +87,11 @@ This preserves contract-first layering and backend portability.
 
 - Default date output: **device-locale date/time**.
 - Date formatting must be configurable (style/timezone/formatter strategy), but default remains locale-friendly.
+- Accepted DATE raw formats for built-in parser (in order):
+  1. epoch milliseconds (integer string),
+  2. epoch seconds (integer string, converted to millis),
+  3. ISO-8601 datetime/date strings parseable by java.time defaults.
+- If no date parser matches, return raw value unchanged.
 
 ## Failure behavior
 
@@ -98,6 +103,20 @@ This preserves contract-first layering and backend portability.
 - Resolver returns `null` when raw value is `null`.
 - UI surface decides placeholder text (`—`, empty, etc.) exactly as it does today.
 - Non-null values that fail formatting return original non-null raw text.
+
+### Primitive parse contract
+
+- NUMBER:
+  - accepts standard decimal/scientific strings parseable by `toDoubleOrNull()`.
+  - `NaN`/`Infinity` values are treated as parse-failure and fall back to raw value.
+- BOOLEAN:
+  - accepted truthy tokens: `true`, `1`, `yes`, `y` (case-insensitive).
+  - accepted falsy tokens: `false`, `0`, `no`, `n` (case-insensitive).
+  - unknown tokens fall back to raw value.
+- TEXT:
+  - identity mapping.
+- Empty/blank strings:
+  - preserved as-is unless a custom override handles them differently.
 
 ---
 
@@ -126,6 +145,10 @@ This ensures one policy, many consumers.
   - `UiValueFormattingConfig`
   - defaulted from `Locale.getDefault()` and `ZoneId.systemDefault()`
   - controls date-time style + boolean labels + number formatting behavior.
+- Lifecycle/thread-safety:
+  - `Prism.uiValueFormatterRegistry` and `Prism.uiValueFormattingConfig` are process-wide and `@Volatile`.
+  - runtime swaps are atomic by assignment; subsequent render passes observe new values.
+  - `Prism.reset()` restores built-in defaults atomically.
 
 ## Prism-level resolution helper
 
@@ -205,6 +228,7 @@ data class UiValueFormattingConfig(
 - `core/.../formatting/*` (new contracts/default formatters)
 - `ui-charts/.../table/PrismTableChart.kt` (cell display mapping)
 - `ui-charts/.../common/AxisRenderer.kt` and tooltip renderers (display mapping)
+- `ui/.../creator/PrismChartCreatorScreen.kt` (preview value rendering path)
 - `ui/.../detail/DrilldownCriteria.kt` and relevant screens (summary mapping)
 
 Schema-type hint contract (locked):
@@ -229,8 +253,13 @@ Schema-type hint contract (locked):
 - Unit tests for:
   - precedence ordering,
   - DATE locale-default behavior with configurable override hooks,
+  - DATE parser input variants (epoch millis/seconds, ISO strings, invalid values),
+  - NUMBER parser edge cases (`NaN`, `Infinity`, invalid numeric text),
+  - BOOLEAN token mapping and unknown token fallback,
   - parse failure fallback to raw value,
-  - null handling.
+  - null handling,
+  - unknown schema type + no override fallback path,
+  - runtime registry/config swap + reset semantics.
 
 ### `:db-room`
 
