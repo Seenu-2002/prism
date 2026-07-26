@@ -87,16 +87,17 @@ internal object BarChartRenderer {
             val boundsThemeAllHidden: ChartTheme = if (skipYAxis) {
                 object : ChartTheme by theme { override val showYAxisLabels: Boolean get() = false }
             } else theme
+            val niceScale = computeNiceTicks(fallbackMaxValue, theme.yAxisTickCount)
             val bounds = computeCartesianChartBounds(
                 canvasSize = size, theme = boundsThemeAllHidden, textMeasurer = textMeasurer,
-                niceScale = computeNiceTicks(fallbackMaxValue, theme.yAxisTickCount), hasLabels = true
+                niceScale = niceScale, hasLabels = true
             )
             drawRect(color = theme.backgroundColor)
             drawHorizontalGrid(bounds, theme, theme.yAxisTickCount)
             if (skipYAxis) {
                 drawLine(theme.axisColor, Offset(bounds.left, bounds.bottom), Offset(bounds.right, bounds.bottom), strokeWidth = theme.strokeWidth.toPx())
             } else drawAxes(bounds, theme)
-            if (theme.showYAxisLabels && !skipYAxis) drawYAxisLabels(bounds, 0.0, fallbackMaxValue, theme.yAxisTickCount, theme, textMeasurer, valueFormatter)
+            if (theme.showYAxisLabels && !skipYAxis) drawYAxisLabels(bounds, niceScale.ticks, niceScale.niceMax, theme, textMeasurer, valueFormatter)
             return
         }
 
@@ -112,9 +113,10 @@ internal object BarChartRenderer {
         val boundsTheme: ChartTheme = if (skipYAxis) {
             object : ChartTheme by theme { override val showYAxisLabels: Boolean get() = false }
         } else theme
+        val niceScale = computeNiceTicks(maxValue, theme.yAxisTickCount)
         val bounds = computeCartesianChartBounds(
             canvasSize = size, theme = boundsTheme, textMeasurer = textMeasurer,
-            niceScale = computeNiceTicks(maxValue, theme.yAxisTickCount), hasLabels = true
+            niceScale = niceScale, hasLabels = true
         )
 
         val slots = computeBarLayout(
@@ -158,7 +160,7 @@ internal object BarChartRenderer {
         } else drawAxes(bounds, theme)
 
         // 5. Y-axis labels
-        if (theme.showYAxisLabels && !skipYAxis) drawYAxisLabels(bounds, 0.0, maxValue, theme.yAxisTickCount, theme, textMeasurer, valueFormatter)
+        if (theme.showYAxisLabels && !skipYAxis) drawYAxisLabels(bounds, niceScale.ticks, niceScale.niceMax, theme, textMeasurer, valueFormatter)
 
         // 6. X-axis labels — one per category, centered under the category slot.
         if (theme.showXAxisLabels) {
@@ -202,14 +204,14 @@ internal object BarChartRenderer {
      * Axis top/bottom positions match those computed by [computeCartesianChartBounds] so that
      * the panel aligns with the scrollable chart canvas.
      *
-     * @param minValue     Minimum Y-axis value (always `0.0` for bar charts).
-     * @param maxValue     Maximum Y-axis value derived from [ChartData].
+     * @param ticks        Y-axis tick values (from [NiceScale.ticks]).
+     * @param niceMax      Maximum Y-axis value (from [NiceScale.niceMax]).
      * @param theme        The chart theme.
      * @param textMeasurer Text measurer from `rememberTextMeasurer()`.
      */
     fun DrawScope.drawYAxisPanel(
-        minValue: Double,
-        maxValue: Double,
+        ticks: List<Double>,
+        niceMax: Double,
         theme: ChartTheme,
         textMeasurer: TextMeasurer,
         valueFormatter: ((String) -> String)? = null
@@ -238,7 +240,7 @@ internal object BarChartRenderer {
                 right = size.width,
                 bottom = axisBottom
             )
-            drawYAxisLabels(panelBounds, minValue, maxValue, theme.yAxisTickCount, theme, textMeasurer, valueFormatter)
+            drawYAxisLabels(panelBounds, ticks, niceMax, theme, textMeasurer, valueFormatter)
         }
     }
 }

@@ -32,15 +32,14 @@ internal fun DrawScope.drawAxes(bounds: ChartBounds, theme: ChartTheme) {
 }
 
 /**
- * Draws evenly spaced Y-axis tick marks and value labels to the left of the plot area.
+ * Draws Y-axis tick marks and value labels to the left of the plot area.
  *
- * Tick count is [tickCount] + 1 (including the baseline at [ChartBounds.bottom] and
- * the top tick at [ChartBounds.top]).
+ * Tick marks and labels are drawn for each value in [ticks], positioned
+ * proportionally to [niceMax].
  *
  * @param bounds          The inner plot area.
- * @param minValue        Minimum data value (drawn at [ChartBounds.bottom]).
- * @param maxValue        Maximum data value (drawn at [ChartBounds.top]).
- * @param tickCount       Number of ticks to draw. Pass [ChartTheme.yAxisTickCount].
+ * @param ticks           List of Y-axis tick values (from [NiceScale.ticks]).
+ * @param niceMax         The maximum Y-axis value (from [NiceScale.niceMax]).
  * @param theme           The chart theme supplying label style and gap.
  * @param textMeasurer    Text measurer from `rememberTextMeasurer()`.
  * @param valueFormatter  Optional callback to format numeric values for display. If provided,
@@ -49,17 +48,15 @@ internal fun DrawScope.drawAxes(bounds: ChartBounds, theme: ChartTheme) {
  */
 internal fun DrawScope.drawYAxisLabels(
     bounds: ChartBounds,
-    minValue: Double,
-    maxValue: Double,
-    tickCount: Int,
+    ticks: List<Double>,
+    niceMax: Double,
     theme: ChartTheme,
     textMeasurer: TextMeasurer,
     valueFormatter: ((String) -> String)? = null
 ) {
     val gapPx = theme.axisLabelGap.toPx()
-    for (i in 0..tickCount) {
-        val fraction = i.toFloat() / tickCount
-        val value = minValue + (maxValue - minValue) * fraction
+    for (tick in ticks) {
+        val fraction = if (niceMax > 0) (tick / niceMax).toFloat() else 0f
         val y = bounds.bottom - fraction * bounds.height
 
         // Short tick mark on the axis
@@ -71,7 +68,7 @@ internal fun DrawScope.drawYAxisLabels(
         )
 
         // Label right-aligned to the tick
-        val rawLabel = formatAxisValue(value)
+        val rawLabel = formatAxisValue(tick)
         val label = try {
             valueFormatter?.invoke(rawLabel) ?: rawLabel
         } catch (e: Exception) {

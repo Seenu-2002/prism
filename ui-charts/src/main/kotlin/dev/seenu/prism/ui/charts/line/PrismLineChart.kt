@@ -32,6 +32,7 @@ import dev.seenu.prism.ui.charts.common.ChartScrubOverlay
 import dev.seenu.prism.ui.charts.common.EmptyChart
 import dev.seenu.prism.ui.charts.common.LegendEntry
 import dev.seenu.prism.ui.charts.common.ScrubTarget
+import dev.seenu.prism.ui.charts.common.computeNiceTicks
 import dev.seenu.prism.ui.charts.common.findNearestByX
 import dev.seenu.prism.ui.charts.common.formatAxisValue
 import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
@@ -176,6 +177,8 @@ fun PrismLineChart(
             val maxValue = data.dataPoints.maxOf { it.value }
                 .let { if (it == minValue) minValue + 1.0 else it }
 
+            val niceScale = computeNiceTicks(maxValue, plotTheme.yAxisTickCount)
+
             // zoomFactor is clamped to [1, 8]: can zoom in up to 8×, but never shrink below minPointSpacing.
             var zoomFactor by remember { mutableStateOf(1f) }
 
@@ -225,8 +228,8 @@ fun PrismLineChart(
                         .fillMaxHeight()
                 ) {
                     drawYAxisPanel(
-                        minValue = minValue,
-                        maxValue = maxValue,
+                        ticks = niceScale.ticks,
+                        niceMax = niceScale.niceMax,
                         theme = plotTheme,
                         textMeasurer = textMeasurer,
                         valueFormatter = valueFormatter

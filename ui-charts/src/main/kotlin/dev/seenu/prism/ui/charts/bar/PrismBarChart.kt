@@ -37,6 +37,7 @@ import dev.seenu.prism.ui.charts.bar.BarChartRenderer.drawYAxisPanel
 import dev.seenu.prism.ui.charts.common.ChartScrubOverlay
 import dev.seenu.prism.ui.charts.common.EmptyChart
 import dev.seenu.prism.ui.charts.common.ScrubTarget
+import dev.seenu.prism.ui.charts.common.computeNiceTicks
 import dev.seenu.prism.ui.charts.common.findNearestByX
 import dev.seenu.prism.ui.charts.common.formatAxisValue
 import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
@@ -205,6 +206,8 @@ fun PrismBarChart(
                     (0 until categoryCount).maxOf { i -> visibleSeries.sumOf { r -> r.dataPoints.getOrNull(i)?.value ?: 0.0 } }
             }.let { if (it <= 0.0) 1.0 else it }
 
+            val niceScale = computeNiceTicks(maxValue, plotTheme.yAxisTickCount)
+
             // zoomFactor is clamped to [1, 8]: can zoom in up to 8×, but never shrink below minBarWidth.
             var zoomFactor by remember { mutableStateOf(1f) }
 
@@ -256,8 +259,8 @@ fun PrismBarChart(
                         .fillMaxHeight()
                 ) {
                     drawYAxisPanel(
-                        minValue = 0.0,
-                        maxValue = maxValue,
+                        ticks = niceScale.ticks,
+                        niceMax = niceScale.niceMax,
                         theme = plotTheme,
                         textMeasurer = textMeasurer,
                         valueFormatter = valueFormatter
