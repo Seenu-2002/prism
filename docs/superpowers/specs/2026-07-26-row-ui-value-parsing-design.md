@@ -52,7 +52,8 @@ This preserves contract-first layering and backend portability.
    - optional schema type hint (`PrismColumnType?`)
 
 2. **Formatter contract**
-   - interface resolving one display string from context.
+   - interface resolving one display value from context.
+   - preserves `null` as `null` (placeholder text is owned by UI surface).
    - must be exception-safe from caller perspective (callers protect with fallback).
 
 3. **Formatter registry/config**
@@ -76,6 +77,12 @@ This preserves contract-first layering and backend portability.
 3. Schema-type default formatter
 4. Raw value fallback
 
+### Unknown / missing schema type behavior
+
+- If schema type is `null`, unknown, or absent for a value, resolver skips type-default formatting and uses:
+  - column/table override if present,
+  - otherwise raw fallback.
+
 ## Date behavior
 
 - Default date output: **device-locale date/time**.
@@ -85,6 +92,12 @@ This preserves contract-first layering and backend portability.
 
 - If parsing or formatting fails for any reason, display the original raw value unchanged.
 - No exceptions are thrown across module boundaries due to formatting.
+
+### Null behavior
+
+- Resolver returns `null` when raw value is `null`.
+- UI surface decides placeholder text (`—`, empty, etc.) exactly as it does today.
+- Non-null values that fail formatting return original non-null raw text.
 
 ---
 
@@ -105,13 +118,43 @@ This ensures one policy, many consumers.
 ## Prism-level configuration
 
 - Add a Prism property for formatting registry/config, similar lifecycle semantics to existing configurable providers.
+- Concrete shape:
+  - `Prism.uiValueFormatterRegistry: UiValueFormatterRegistry?`
+  - default is `null` (identity/raw behavior).
 
 ## Prism-level resolution helper
 
 - Add a single public resolver used by UI modules:
   - input: table, column, raw value, optional type hint
-  - output: display string
+  - output: nullable display string
   - safe fallback guaranteed.
+- Concrete shape:
+  - `Prism.resolveDisplayValue(tableName: String, columnName: String, rawValue: String?, columnType: PrismColumnType?): String?`
+
+## Concrete contracts
+
+```kotlin
+data class UiValueContext(
+    val tableName: String,
+    val columnName: String,
+    val rawValue: String?,
+    val columnType: PrismColumnType?
+)
+
+fun interface UiValueFormatter {
+    fun format(context: UiValueContext): String?
+}
+
+interface UiValueFormatterRegistry {
+    fun formatterFor(tableName: String, columnName: String): UiValueFormatter?
+    fun formatterForTable(tableName: String): UiValueFormatter?
+    fun formatterForType(type: PrismColumnType): UiValueFormatter?
+}
+```
+
+Key matching rules:
+- table/column matching is exact, case-sensitive, using discovered schema names.
+- if no matcher is found, resolver falls through precedence to raw fallback.
 
 ## Type defaults
 
@@ -125,10 +168,19 @@ This ensures one policy, many consumers.
 ## Integration Plan (High Level)
 
 1. Add formatter contracts/config/resolver in `:core`.
-2. Wire resolver in table rendering path in `:ui-charts` (record cells).
-3. Wire resolver in chart value text paths (axis labels/tooltips) with schema hints when available.
+2. Wire resolver in table rendering path in `:ui-charts` (`PrismTableChart`) for record cells.
+3. Wire resolver in chart value text paths in `:ui-charts` (axis labels/tooltips) with schema hints when available from calling layer.
 4. Wire resolver in `:ui` creator preview and drilldown summary text.
 5. Keep current label-mapping (`resolveColumnLabel`) as a parallel concern; value parsing is separate from column naming.
+
+### Expected touch points
+
+- `core/.../Prism.kt` (new registry property + resolver helper)
+- `core/.../formatting/*` (new contracts/default formatters)
+- `ui-charts/.../table/PrismTableChart.kt` (cell display mapping)
+- `ui-charts/.../common/AxisRenderer.kt` and tooltip renderers (display mapping)
+- `ui/.../detail/DrilldownCriteria.kt` and relevant screens (summary mapping)
+- `db-room/.../RoomAnalyticsDataSource.kt` (if schema hints need exposure/propagation)
 
 ---
 
@@ -182,4 +234,3 @@ This ensures one policy, many consumers.
 - Date values appear device-locale friendly by default.
 - App can override formatting globally/table/column level.
 - Formatting failures never break rendering and always show raw value fallback.
-
