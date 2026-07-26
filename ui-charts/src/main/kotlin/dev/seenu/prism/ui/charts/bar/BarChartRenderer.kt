@@ -12,6 +12,7 @@ import androidx.compose.ui.text.TextMeasurer
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.ui.charts.common.ChartBounds
+import dev.seenu.prism.ui.charts.common.NiceScale
 import dev.seenu.prism.ui.charts.common.computeCartesianChartBounds
 import dev.seenu.prism.ui.charts.common.computeNiceTicks
 import dev.seenu.prism.ui.charts.common.drawAxes
@@ -204,16 +205,12 @@ internal object BarChartRenderer {
      * Axis top/bottom positions match those computed by [computeCartesianChartBounds] so that
      * the panel aligns with the scrollable chart canvas.
      *
-     * @param ticks        Y-axis tick values (from [NiceScale.ticks]).
-     * @param niceMax      Maximum Y-axis value (from [NiceScale.niceMax]).
-     * @param minValue     Minimum Y-axis value (always 0.0 for bar charts).
+     * @param niceScale    The nice scale containing Y-axis ticks and maximum value.
      * @param theme        The chart theme.
      * @param textMeasurer Text measurer from `rememberTextMeasurer()`.
      */
     fun DrawScope.drawYAxisPanel(
-        ticks: List<Double>,
-        niceMax: Double,
-        minValue: Double,
+        niceScale: NiceScale,
         theme: ChartTheme,
         textMeasurer: TextMeasurer,
         valueFormatter: ((String) -> String)? = null
@@ -242,7 +239,7 @@ internal object BarChartRenderer {
                 right = size.width,
                 bottom = axisBottom
             )
-            drawYAxisLabels(panelBounds, ticks, niceMax, minValue, theme, textMeasurer, valueFormatter)
+            drawYAxisLabels(panelBounds, niceScale.ticks, niceScale.niceMax, 0.0, theme, textMeasurer, valueFormatter)
         }
     }
 }

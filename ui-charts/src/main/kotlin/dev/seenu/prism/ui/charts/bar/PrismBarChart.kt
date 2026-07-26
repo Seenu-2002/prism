@@ -259,9 +259,7 @@ fun PrismBarChart(
                         .fillMaxHeight()
                 ) {
                     drawYAxisPanel(
-                        ticks = niceScale.ticks,
-                        niceMax = niceScale.niceMax,
-                        minValue = 0.0,
+                        niceScale = niceScale,
                         theme = plotTheme,
                         textMeasurer = textMeasurer,
                         valueFormatter = valueFormatter
