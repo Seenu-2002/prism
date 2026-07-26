@@ -119,8 +119,13 @@ This ensures one policy, many consumers.
 
 - Add a Prism property for formatting registry/config, similar lifecycle semantics to existing configurable providers.
 - Concrete shape:
-  - `Prism.uiValueFormatterRegistry: UiValueFormatterRegistry?`
-  - default is `null` (identity/raw behavior).
+  - `Prism.uiValueFormatterRegistry: UiValueFormatterRegistry`
+  - default is a built-in registry with schema-type defaults enabled.
+  - app may replace this registry or wrap it with override behavior.
+- Add formatting config value object owned by `:core`:
+  - `UiValueFormattingConfig`
+  - defaulted from `Locale.getDefault()` and `ZoneId.systemDefault()`
+  - controls date-time style + boolean labels + number formatting behavior.
 
 ## Prism-level resolution helper
 
@@ -156,12 +161,33 @@ Key matching rules:
 - table/column matching is exact, case-sensitive, using discovered schema names.
 - if no matcher is found, resolver falls through precedence to raw fallback.
 
+### Config contract (concrete)
+
+```kotlin
+data class UiValueFormattingConfig(
+    val locale: Locale = Locale.getDefault(),
+    val zoneId: ZoneId = ZoneId.systemDefault(),
+    val dateStyle: FormatStyle = FormatStyle.MEDIUM,
+    val timeStyle: FormatStyle = FormatStyle.SHORT,
+    val trueLabel: String = "True",
+    val falseLabel: String = "False"
+)
+```
+
 ## Type defaults
 
 - DATE: locale-aware date/time formatter (configurable)
 - NUMBER: human-readable numeric formatting (conservative defaults)
 - BOOLEAN: user-friendly text (`True/False` or configurable)
 - TEXT: identity
+
+### Built-in + override composition
+
+- Built-in registry always exists and provides type defaults.
+- App-specific behavior is applied by wrapping/delegating to built-in registry:
+  - resolve custom override first,
+  - delegate to built-in when no override exists.
+- `Prism.reset()` restores built-in defaults and default formatting config.
 
 ---
 
@@ -180,7 +206,11 @@ Key matching rules:
 - `ui-charts/.../table/PrismTableChart.kt` (cell display mapping)
 - `ui-charts/.../common/AxisRenderer.kt` and tooltip renderers (display mapping)
 - `ui/.../detail/DrilldownCriteria.kt` and relevant screens (summary mapping)
-- `db-room/.../RoomAnalyticsDataSource.kt` (if schema hints need exposure/propagation)
+
+Schema-type hint contract (locked):
+- No new `:db-room` payload changes are required.
+- UI resolves `PrismColumnType` via existing `SchemaProvider.discoverSchema()` using `(tableName, columnName)`.
+- Resolver input always includes `columnType` when known; otherwise `null` and precedence rules apply.
 
 ---
 
