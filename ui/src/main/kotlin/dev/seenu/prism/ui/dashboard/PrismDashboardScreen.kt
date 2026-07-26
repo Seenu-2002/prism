@@ -44,6 +44,7 @@ import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.formatting.ChartDisplayValueFormatterProvider
 import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
 import dev.seenu.prism.ui.table.toTableRecordQuery
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
@@ -260,10 +261,27 @@ private fun ChartCard(
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
                 ) {
+                    val chartValueFormatter = ChartDisplayValueFormatterProvider.buildChartValueFormatter(
+                        schemas = schemas,
+                        tableName = config.tableName
+                    )
+
                     when (config.chartType) {
-                        ChartType.LINE -> PrismLineChart(data = chartData, theme = chartTheme)
-                        ChartType.BAR -> PrismBarChart(data = chartData, theme = chartTheme)
-                        ChartType.PIE -> PrismPieChart(data = chartData, theme = chartTheme)
+                        ChartType.LINE -> PrismLineChart(
+                            data = chartData,
+                            theme = chartTheme,
+                            valueFormatter = chartValueFormatter
+                        )
+                        ChartType.BAR -> PrismBarChart(
+                            data = chartData,
+                            theme = chartTheme,
+                            valueFormatter = chartValueFormatter
+                        )
+                        ChartType.PIE -> PrismPieChart(
+                            data = chartData,
+                            theme = chartTheme,
+                            valueFormatter = chartValueFormatter
+                        )
                         ChartType.TABLE -> Unit
                     }
                 }

@@ -67,7 +67,8 @@ fun PrismPieChart(
     selectedDataPoint: DataPoint? = null,
     onDataPointClick: ((DataPoint) -> Unit)? = null,
     hiddenSeries: Set<String> = emptySet(),
-    onLegendItemClick: ((String) -> Unit)? = null
+    onLegendItemClick: ((String) -> Unit)? = null,
+    valueFormatter: ((String) -> String)? = null
 ) {
     val points = data.dataPoints
     val total = points.sumOf { it.value }
@@ -151,7 +152,8 @@ fun PrismPieChart(
                 animationProgress = animationProgress,
                 selectedDataPoint = selectedDataPoint,
                 sliceAngles = sliceAngles,
-                hiddenSeries = hiddenSeries
+                hiddenSeries = hiddenSeries,
+                valueFormatter = valueFormatter
             )
         }
     }

@@ -101,7 +101,8 @@ fun PrismBarChart(
     selectedDataPoint: DataPoint? = null,
     onDataPointClick: ((DataPoint) -> Unit)? = null,
     hiddenSeries: Set<String> = emptySet(),
-    onLegendItemClick: ((String) -> Unit)? = null
+    onLegendItemClick: ((String) -> Unit)? = null,
+    valueFormatter: ((String) -> String)? = null
 ) {
     if (data.dataPoints.isEmpty() && data.series.all { it.dataPoints.isEmpty() }) {
         EmptyChart(modifier = modifier, theme = theme)
@@ -303,13 +304,15 @@ fun PrismBarChart(
                                     selectedDataPoint = selectedDataPoint,
                                     hiddenSeries = hiddenSeries,
                                     scrubAnchorX = scrubbed?.anchor?.x,
-                                    skipYAxis = true
+                                    skipYAxis = true,
+                                    valueFormatter = valueFormatter
                                 )
                             }
                             ChartScrubOverlay(
                                 target = scrubbed,
                                 theme = theme,
-                                canvasWidthPx = with(density) { canvasWidth.toPx() }
+                                canvasWidthPx = with(density) { canvasWidth.toPx() },
+                                valueFormatter = valueFormatter
                             )
                         }
                     }
@@ -335,13 +338,15 @@ fun PrismBarChart(
                         animationProgress = animationProgress,
                         selectedDataPoint = selectedDataPoint,
                         hiddenSeries = hiddenSeries,
-                        scrubAnchorX = scrubbed?.anchor?.x
+                        scrubAnchorX = scrubbed?.anchor?.x,
+                        valueFormatter = valueFormatter
                     )
                 }
                 ChartScrubOverlay(
                     target = scrubbed,
                     theme = theme,
-                    canvasWidthPx = canvasWidthPx
+                    canvasWidthPx = canvasWidthPx,
+                    valueFormatter = valueFormatter
                 )
             }
         }

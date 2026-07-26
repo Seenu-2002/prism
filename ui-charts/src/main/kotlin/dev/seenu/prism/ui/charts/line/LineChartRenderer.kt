@@ -67,7 +67,8 @@ internal object LineChartRenderer {
         pointPositions: MutableList<Pair<Offset, DataPoint>>,
         hiddenSeries: Set<String> = emptySet(),
         scrubAnchorX: Float? = null,
-        skipYAxis: Boolean = false
+       skipYAxis: Boolean = false,
+       valueFormatter: ((String) -> String)? = null
     ) {
         pointPositions.clear()
 
@@ -102,7 +103,7 @@ internal object LineChartRenderer {
                 drawAxes(bounds, theme)
             }
             if (theme.showYAxisLabels && !skipYAxis) {
-                drawYAxisLabels(bounds, 0.0, fallbackMaxValue, theme.yAxisTickCount, theme, textMeasurer)
+                drawYAxisLabels(bounds, 0.0, fallbackMaxValue, theme.yAxisTickCount, theme, textMeasurer, valueFormatter)
             }
             return
         }
@@ -160,7 +161,7 @@ internal object LineChartRenderer {
 
         // 4. Y-axis labels (skipped when the panel canvas handles them)
         if (theme.showYAxisLabels && !skipYAxis) {
-            drawYAxisLabels(bounds, minValue, maxValue, theme.yAxisTickCount, theme, textMeasurer)
+            drawYAxisLabels(bounds, minValue, maxValue, theme.yAxisTickCount, theme, textMeasurer, valueFormatter)
         }
 
         val stepX = if (categoryCount > 1) bounds.width / (categoryCount - 1) else 0f
@@ -176,7 +177,8 @@ internal object LineChartRenderer {
                 labels = labelPoints.map { it.label },
                 xPositions = labelPoints.indices.map { xForIndex(it) },
                 theme = theme,
-                textMeasurer = textMeasurer
+                textMeasurer = textMeasurer,
+                valueFormatter = valueFormatter
             )
         }
 
@@ -237,7 +239,8 @@ internal object LineChartRenderer {
                         anchorX = offset.x,
                         anchorY = offset.y - radius * 2.5f,
                         theme = theme,
-                        textMeasurer = textMeasurer
+                        textMeasurer = textMeasurer,
+                        valueFormatter = valueFormatter
                     )
                 }
         }
@@ -260,7 +263,8 @@ internal object LineChartRenderer {
         minValue: Double,
         maxValue: Double,
         theme: ChartTheme,
-        textMeasurer: TextMeasurer
+        textMeasurer: TextMeasurer,
+        valueFormatter: ((String) -> String)? = null
     ) {
         drawRect(color = theme.backgroundColor)
 
@@ -286,7 +290,7 @@ internal object LineChartRenderer {
                 right = size.width,
                 bottom = axisBottom
             )
-            drawYAxisLabels(panelBounds, minValue, maxValue, theme.yAxisTickCount, theme, textMeasurer)
+            drawYAxisLabels(panelBounds, minValue, maxValue, theme.yAxisTickCount, theme, textMeasurer, valueFormatter)
         }
     }
 

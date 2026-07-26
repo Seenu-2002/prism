@@ -95,6 +95,9 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  *                            [ChartTheme.legendDisabledAlpha]. Hoisted — the parent manages state.
  * @param onLegendItemClick   Callback fired when the user taps a [PrismChartLegend] item.
  *                            Receives the series name. `null` disables legend tap detection.
+ * @param valueFormatter      Optional callback to format axis label and tooltip values. When provided,
+ *                            it is applied to numeric display values. If not provided or throws,
+ *                            defaults are used.
  */
 @Composable
 fun PrismLineChart(
@@ -104,7 +107,8 @@ fun PrismLineChart(
     selectedDataPoint: DataPoint? = null,
     onDataPointClick: ((DataPoint) -> Unit)? = null,
     hiddenSeries: Set<String> = emptySet(),
-    onLegendItemClick: ((String) -> Unit)? = null
+    onLegendItemClick: ((String) -> Unit)? = null,
+    valueFormatter: ((String) -> String)? = null
 ) {
     if (data.dataPoints.isEmpty() && data.series.all { it.dataPoints.isEmpty() }) {
         EmptyChart(modifier = modifier, theme = theme)
@@ -224,7 +228,8 @@ fun PrismLineChart(
                         minValue = minValue,
                         maxValue = maxValue,
                         theme = plotTheme,
-                        textMeasurer = textMeasurer
+                        textMeasurer = textMeasurer,
+                        valueFormatter = valueFormatter
                     )
                 }
 
@@ -259,13 +264,15 @@ fun PrismLineChart(
                                     pointPositions = pointPositions,
                                     hiddenSeries = hiddenSeries,
                                     scrubAnchorX = scrubbed?.anchor?.x,
-                                    skipYAxis = true
+                                    skipYAxis = true,
+                                    valueFormatter = valueFormatter
                                 )
                             }
                             ChartScrubOverlay(
                                 target = scrubbed,
                                 theme = theme,
-                                canvasWidthPx = with(density) { canvasWidth.toPx() }
+                                canvasWidthPx = with(density) { canvasWidth.toPx() },
+                                valueFormatter = valueFormatter
                             )
                         }
                     }
@@ -288,13 +295,15 @@ fun PrismLineChart(
                         selectedDataPoint = selectedDataPoint,
                         pointPositions = pointPositions,
                         hiddenSeries = hiddenSeries,
-                        scrubAnchorX = scrubbed?.anchor?.x
+                        scrubAnchorX = scrubbed?.anchor?.x,
+                        valueFormatter = valueFormatter
                     )
                 }
                 ChartScrubOverlay(
                     target = scrubbed,
                     theme = theme,
-                    canvasWidthPx = canvasWidthPx
+                    canvasWidthPx = canvasWidthPx,
+                    valueFormatter = valueFormatter
                 )
             }
         }

@@ -71,7 +71,8 @@ internal object BarChartRenderer {
         selectedDataPoint: DataPoint?,
         hiddenSeries: Set<String> = emptySet(),
         scrubAnchorX: Float? = null,
-        skipYAxis: Boolean = false
+        skipYAxis: Boolean = false,
+        valueFormatter: ((String) -> String)? = null
     ) {
         // Resolve all series (including hidden ones for the legend); filter visible for drawing.
         val resolved = resolveRenderSeries(data, theme.colors, hiddenSeries)
@@ -94,7 +95,7 @@ internal object BarChartRenderer {
             if (skipYAxis) {
                 drawLine(theme.axisColor, Offset(bounds.left, bounds.bottom), Offset(bounds.right, bounds.bottom), strokeWidth = theme.strokeWidth.toPx())
             } else drawAxes(bounds, theme)
-            if (theme.showYAxisLabels && !skipYAxis) drawYAxisLabels(bounds, 0.0, fallbackMaxValue, theme.yAxisTickCount, theme, textMeasurer)
+            if (theme.showYAxisLabels && !skipYAxis) drawYAxisLabels(bounds, 0.0, fallbackMaxValue, theme.yAxisTickCount, theme, textMeasurer, valueFormatter)
             return
         }
 
@@ -156,7 +157,7 @@ internal object BarChartRenderer {
         } else drawAxes(bounds, theme)
 
         // 5. Y-axis labels
-        if (theme.showYAxisLabels && !skipYAxis) drawYAxisLabels(bounds, 0.0, maxValue, theme.yAxisTickCount, theme, textMeasurer)
+        if (theme.showYAxisLabels && !skipYAxis) drawYAxisLabels(bounds, 0.0, maxValue, theme.yAxisTickCount, theme, textMeasurer, valueFormatter)
 
         // 6. X-axis labels — one per category, centered under the category slot.
         if (theme.showXAxisLabels) {
@@ -166,7 +167,7 @@ internal object BarChartRenderer {
                 val catSlots = slots.filter { s -> labelPoints.getOrNull(c)?.let { it.label == s.point.label } == true }
                 if (catSlots.isEmpty()) bounds.left else (catSlots.minOf { it.rect.left } + catSlots.maxOf { it.rect.right }) / 2f
             }
-            drawXAxisLabels(bounds, labelPoints.map { it.label }, centers, theme, textMeasurer)
+            drawXAxisLabels(bounds, labelPoints.map { it.label }, centers, theme, textMeasurer, valueFormatter)
         }
 
         // 7. Selection highlight border (first matching slot)
@@ -187,7 +188,7 @@ internal object BarChartRenderer {
         // first matching slot across series. Series-aware selection lands with the interactive legend.
         if (theme.showSelectionTooltip && selectedDataPoint != null) {
             slots.firstOrNull { it.point.label == selectedDataPoint.label }?.let { slot ->
-                drawSelectionTooltip(slot.point.label, formatAxisValue(slot.point.value), slot.rect.center.x, slot.rect.top, theme, textMeasurer)
+                drawSelectionTooltip(slot.point.label, formatAxisValue(slot.point.value), slot.rect.center.x, slot.rect.top, theme, textMeasurer, valueFormatter)
             }
         }
 
@@ -209,7 +210,8 @@ internal object BarChartRenderer {
         minValue: Double,
         maxValue: Double,
         theme: ChartTheme,
-        textMeasurer: TextMeasurer
+        textMeasurer: TextMeasurer,
+        valueFormatter: ((String) -> String)? = null
     ) {
         drawRect(color = theme.backgroundColor)
 
@@ -235,7 +237,7 @@ internal object BarChartRenderer {
                 right = size.width,
                 bottom = axisBottom
             )
-            drawYAxisLabels(panelBounds, minValue, maxValue, theme.yAxisTickCount, theme, textMeasurer)
+            drawYAxisLabels(panelBounds, minValue, maxValue, theme.yAxisTickCount, theme, textMeasurer, valueFormatter)
         }
     }
 }

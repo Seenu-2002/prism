@@ -48,6 +48,7 @@ import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.formatting.ChartDisplayValueFormatterProvider
 import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
 import dev.seenu.prism.ui.table.previewTableRecordQuery
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
@@ -301,10 +302,27 @@ fun PrismChartCreatorScreen(
                             .aspectRatio(16f / 9f)
                     ) {
                         Box(modifier = Modifier.padding(8.dp)) {
+                            val chartValueFormatter = ChartDisplayValueFormatterProvider.buildChartValueFormatter(
+                                schemas = schemas,
+                                tableName = uiState.selectedTable?.tableName ?: ""
+                            )
+
                             when (uiState.chartType) {
-                                ChartType.LINE -> PrismLineChart(data = data, theme = chartTheme)
-                                ChartType.BAR -> PrismBarChart(data = data, theme = chartTheme)
-                                ChartType.PIE -> PrismPieChart(data = data, theme = chartTheme)
+                                ChartType.LINE -> PrismLineChart(
+                                    data = data,
+                                    theme = chartTheme,
+                                    valueFormatter = chartValueFormatter
+                                )
+                                ChartType.BAR -> PrismBarChart(
+                                    data = data,
+                                    theme = chartTheme,
+                                    valueFormatter = chartValueFormatter
+                                )
+                                ChartType.PIE -> PrismPieChart(
+                                    data = data,
+                                    theme = chartTheme,
+                                    valueFormatter = chartValueFormatter
+                                )
                                 ChartType.TABLE -> Unit
                             }
                         }

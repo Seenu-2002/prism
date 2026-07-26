@@ -40,6 +40,7 @@ import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.formatting.ChartDisplayValueFormatterProvider
 import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
 import dev.seenu.prism.ui.table.toTableRecordQuery
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
@@ -203,13 +204,19 @@ fun PrismChartDetailScreen(
                                 .fillMaxWidth()
                                 .weight(1f)
                         ) {
+                            val chartValueFormatter = ChartDisplayValueFormatterProvider.buildChartValueFormatter(
+                                schemas = schemas,
+                                tableName = currentConfig.tableName
+                            )
+
                             when (currentConfig.chartType) {
                                 ChartType.LINE -> currentData?.let {
                                     PrismLineChart(
                                         data = it,
                                         theme = chartTheme,
                                         selectedDataPoint = selectedPoint,
-                                        onDataPointClick = onPointClick
+                                        onDataPointClick = onPointClick,
+                                        valueFormatter = chartValueFormatter
                                     )
                                 }
 
@@ -218,7 +225,8 @@ fun PrismChartDetailScreen(
                                         data = it,
                                         theme = chartTheme,
                                         selectedDataPoint = selectedPoint,
-                                        onDataPointClick = onPointClick
+                                        onDataPointClick = onPointClick,
+                                        valueFormatter = chartValueFormatter
                                     )
                                 }
 
@@ -227,7 +235,8 @@ fun PrismChartDetailScreen(
                                         data = it,
                                         theme = chartTheme,
                                         selectedDataPoint = selectedPoint,
-                                        onDataPointClick = onPointClick
+                                        onDataPointClick = onPointClick,
+                                        valueFormatter = chartValueFormatter
                                     )
                                 }
 

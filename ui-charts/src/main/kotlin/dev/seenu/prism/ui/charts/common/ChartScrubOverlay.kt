@@ -40,21 +40,32 @@ internal data class ScrubTarget(val anchor: Offset, val point: DataPoint)
  *
  * Renders nothing when [target] is `null`.
  *
- * @param target        The scrubbed element, or `null` to hide.
- * @param theme         Supplies tooltip colors and corner radius.
- * @param canvasWidthPx Width of the canvas in pixels, used to clamp the tooltip.
- * @param modifier      Optional modifier.
+ * @param target          The scrubbed element, or `null` to hide.
+ * @param theme           Supplies tooltip colors and corner radius.
+ * @param canvasWidthPx   Width of the canvas in pixels, used to clamp the tooltip.
+ * @param valueFormatter  Optional callback to format the value text. If provided,
+ *                        it is applied to the point value. If it throws or returns null, the
+ *                        default formatted value is used.
+ * @param modifier        Optional modifier.
  */
 @Composable
 internal fun ChartScrubOverlay(
     target: ScrubTarget?,
     theme: ChartTheme,
     canvasWidthPx: Float,
+    valueFormatter: ((String) -> String)? = null,
     modifier: Modifier = Modifier
 ) {
     if (target == null) return
     val anchorX = target.anchor.x
     val anchorY = target.anchor.y
+
+    val rawValue = formatAxisValue(target.point.value)
+    val displayValue = try {
+        valueFormatter?.invoke(rawValue) ?: rawValue
+    } catch (e: Exception) {
+        rawValue
+    }
 
     Column(
         modifier = modifier
@@ -76,7 +87,7 @@ internal fun ChartScrubOverlay(
             style = TextStyle(fontSize = 10.sp, color = theme.tooltipTextColor)
         )
         BasicText(
-            text = formatAxisValue(target.point.value),
+            text = displayValue,
             style = TextStyle(
                 fontSize = 12.sp,
                 color = theme.tooltipTextColor,
