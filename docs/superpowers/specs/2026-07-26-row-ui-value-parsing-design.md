@@ -1,0 +1,185 @@
+# Row Raw-Value → UI Display-Value Parsing Design
+
+## Goal
+
+Introduce a single Prism formatting layer that maps raw database values into UI display strings across all display surfaces (table cells, chart axis labels/tooltips, creator preview, and drilldown summaries), with:
+
+1. schema-type defaults,
+2. configurable date/time behavior (device-locale by default),
+3. optional app overrides,
+4. safe fallback to raw value on parsing/formatting failure.
+
+---
+
+## Scope
+
+### In scope
+
+- Add a core-level display formatting contract and registry.
+- Add a Prism-level resolver API used uniformly by UI surfaces.
+- Apply formatting to:
+  - table record values,
+  - chart x-axis labels and interactive tooltip text where value text is shown,
+  - creator preview display values,
+  - drilldown summary text.
+- Provide precedence rules for override/default fallback.
+- Ensure errors never cross module boundaries and formatting failures degrade to raw values.
+
+### Out of scope
+
+- Changing query semantics or persistence shape in `:db-room`.
+- Locale management policy beyond formatting config (host app owns locale/timezone decisions).
+- New chart types or non-formatting UI redesign.
+
+---
+
+## Architecture
+
+### Layer placement
+
+- **`:core`** owns the formatting contract, registry, config model, and public resolver entry point.
+- **`:db-room`** remains source-of-truth for raw values and schema metadata; no UI formatting logic moves there.
+- **`:ui` + `:ui-charts`** become consumers of a single resolver API rather than adding independent formatting logic.
+
+This preserves contract-first layering and backend portability.
+
+### New core concepts
+
+1. **Display value context**
+   - table name
+   - column name
+   - raw value (`String?`)
+   - optional schema type hint (`PrismColumnType?`)
+
+2. **Formatter contract**
+   - interface resolving one display string from context.
+   - must be exception-safe from caller perspective (callers protect with fallback).
+
+3. **Formatter registry/config**
+   - optional per-column override: `(table, column) -> formatter`
+   - optional per-table override: `(table) -> formatter`
+   - default per-schema-type formatter set (DATE/NUMBER/BOOLEAN/TEXT)
+   - global fallback behavior.
+
+4. **Prism resolver**
+   - single helper invoked by UI modules.
+   - applies precedence and fallback policy.
+
+---
+
+## Formatting Behavior
+
+## Precedence
+
+1. Column override `(table, column)`
+2. Table override `(table)`
+3. Schema-type default formatter
+4. Raw value fallback
+
+## Date behavior
+
+- Default date output: **device-locale date/time**.
+- Date formatting must be configurable (style/timezone/formatter strategy), but default remains locale-friendly.
+
+## Failure behavior
+
+- If parsing or formatting fails for any reason, display the original raw value unchanged.
+- No exceptions are thrown across module boundaries due to formatting.
+
+---
+
+## Data Flow
+
+1. `:db-room` returns raw record values and schema metadata as it does today.
+2. UI surface determines rendering field (table cell / axis label / tooltip / drilldown summary).
+3. UI calls `Prism.resolveDisplayValue(...)`.
+4. Resolver applies precedence and returns a display string.
+5. UI renders resolved string.
+
+This ensures one policy, many consumers.
+
+---
+
+## API Design (Conceptual)
+
+## Prism-level configuration
+
+- Add a Prism property for formatting registry/config, similar lifecycle semantics to existing configurable providers.
+
+## Prism-level resolution helper
+
+- Add a single public resolver used by UI modules:
+  - input: table, column, raw value, optional type hint
+  - output: display string
+  - safe fallback guaranteed.
+
+## Type defaults
+
+- DATE: locale-aware date/time formatter (configurable)
+- NUMBER: human-readable numeric formatting (conservative defaults)
+- BOOLEAN: user-friendly text (`True/False` or configurable)
+- TEXT: identity
+
+---
+
+## Integration Plan (High Level)
+
+1. Add formatter contracts/config/resolver in `:core`.
+2. Wire resolver in table rendering path in `:ui-charts` (record cells).
+3. Wire resolver in chart value text paths (axis labels/tooltips) with schema hints when available.
+4. Wire resolver in `:ui` creator preview and drilldown summary text.
+5. Keep current label-mapping (`resolveColumnLabel`) as a parallel concern; value parsing is separate from column naming.
+
+---
+
+## Error Handling
+
+- Resolver wraps formatter execution and guarantees fallback to raw text.
+- Optional warning logs for formatter exceptions (consistent with existing Prism logging conventions).
+- Null value behavior remains explicit (`—` where UI currently chooses placeholder), while non-null parse failures remain raw.
+
+---
+
+## Testing Strategy
+
+### `:core`
+
+- Unit tests for:
+  - precedence ordering,
+  - DATE locale-default behavior with configurable override hooks,
+  - parse failure fallback to raw value,
+  - null handling.
+
+### `:db-room`
+
+- Verify schema-type metadata remains available to consumers for formatter decisions.
+
+### `:ui-charts` / `:ui`
+
+- Table-cell rendering uses resolver output.
+- Axis/tooltip rendering uses resolver output where value text is displayed.
+- Drilldown summary text uses resolver output.
+- Regression checks for unchanged behavior when no custom overrides are configured.
+
+---
+
+## Risks and Mitigations
+
+1. **Risk:** inconsistent formatter usage across UI paths.
+   - **Mitigation:** enforce single resolver call-site pattern per value-rendering surface.
+
+2. **Risk:** date formatting drift between modules.
+   - **Mitigation:** centralize date formatter default/config in `:core`.
+
+3. **Risk:** performance overhead with per-cell formatting.
+   - **Mitigation:** keep formatters lightweight and deterministic; avoid allocations beyond necessary parse/format.
+
+---
+
+## Success Criteria
+
+- Same raw value renders consistently across table/tooltip/axis/drilldown surfaces.
+- Date values appear device-locale friendly by default.
+- App can override formatting globally/table/column level.
+- Formatting failures never break rendering and always show raw value fallback.
+
