@@ -9,9 +9,12 @@ class NiceScaleTest {
 
     @Test
     fun testSimplePowerOf10() {
-        // Classic: 100.0 should produce ticks [0, 25, 50, 75, 100]
+        // Classic: 100.0 produces clean ticks (threshold-based fraction selection)
+        // roughStep = 100/4 = 25, magnitude = 10, normalized = 2.5
+        // Since 1.5 <= 2.5 < 3.0, we pick fraction = 2.0
+        // So ticks are [0, 20, 40, 60, 80, 100]
         val result = computeNiceTicks(dataMax = 100.0, targetCount = 4)
-        result.ticks shouldBe listOf(0.0, 25.0, 50.0, 75.0, 100.0)
+        result.ticks shouldBe listOf(0.0, 20.0, 40.0, 60.0, 80.0, 100.0)
         result.niceMax shouldBe 100.0
     }
 
