@@ -76,13 +76,12 @@ internal data class NiceScale(
 )
 
 internal fun computeNiceTicks(dataMax: Double, targetCount: Int): NiceScale {
-    // If dataMax is invalid, return safe fallback
-    if (dataMax <= 0.0 || targetCount <= 0) {
-        return NiceScale(listOf(0.0, 1.0), 1.0)
-    }
+    // Clamp to safe minimums: dataMax > 0, targetCount >= 1
+    val safeMax = dataMax.coerceAtLeast(1e-10)
+    val safeCount = targetCount.coerceAtLeast(1)
 
     // Step 1: Compute rough step size
-    val roughStep = dataMax / targetCount
+    val roughStep = safeMax / safeCount
     
     // Step 2: Find the magnitude (power of 10)
     val magnitude = 10.0.pow(floor(log10(roughStep)))
@@ -99,7 +98,7 @@ internal fun computeNiceTicks(dataMax: Double, targetCount: Int): NiceScale {
     
     // Step 4: Compute step and niceMax
     val step = niceFraction * magnitude
-    val niceMax = ceil(dataMax / step) * step
+    val niceMax = ceil(safeMax / step) * step
     
     // Step 5: Generate ticks from 0 to niceMax
     val ticks = mutableListOf<Double>()
@@ -149,17 +148,18 @@ fun computeCartesianChartBounds(
 **Implementation change:**
 ```kotlin
 val yLabelInset = if (theme.showYAxisLabels) {
-    // Measure the WIDEST label across all ticks, not just max
-    val widestLabel = niceScale.ticks
-        .map { formatAxisValue(it) }
-        .maxByOrNull { it.length }
-        ?: ""
-    val measured = textMeasurer.measure(widestLabel, theme.axisLabelStyle)
-    measured.size.width.toFloat() + labelGapPx
+    // Measure the actual WIDEST label (by pixel width) across all ticks, not just max
+    val widestLabelWidth = niceScale.ticks
+        .maxOfOrNull { tick ->
+            val label = formatAxisValue(tick)
+            textMeasurer.measure(label, theme.axisLabelStyle).size.width
+        }
+        ?.toFloat() ?: 0f
+    widestLabelWidth + labelGapPx
 } else 0f
 ```
 
-This ensures enough space is reserved for all tick labels, not just the max.
+This ensures enough space is reserved for all tick labels by measuring actual pixel widths in the target font, not string length.
 
 ### 3. `drawYAxisLabels` — Iterate Ticks Directly
 
@@ -250,15 +250,30 @@ Canvas clips naturally at boundaries, so no text escapes.
 
 **File:** `ui-charts/src/main/kotlin/dev/seenu/prism/ui/charts/bar/BarChartRenderer.kt`
 
-At the top of the `draw` function, compute `NiceScale` once:
+**Key change:** Compute `maxValue` first (from visible series or fallback), then derive `NiceScale` immediately, so it's available in all code paths.
+
+At the start of the `draw` function, after computing `visibleSeries` and `maxValue`:
 ```kotlin
+// After computing maxValue from visibleSeries (or using fallback if all hidden)
+val maxValue = when (theme.barGrouping) {
+    BarGrouping.Grouped ->
+        visibleSeries.flatMap { it.dataPoints.map { p -> p.value } }.maxOrNull() ?: 1.0
+    BarGrouping.Stacked ->
+        (0 until categoryCount).maxOf { i -> visibleSeries.sumOf { s -> s.dataPoints.getOrNull(i)?.value ?: 0.0 } }
+}.let { if (it <= 0.0) 1.0 else it }
+
+// Compute NiceScale immediately after maxValue is finalized
 val niceScale = computeNiceTicks(maxValue, theme.yAxisTickCount)
 ```
 
-Replace all occurrences of `maxValue` with `niceScale.niceMax` in geometry calculations:
+This placement ensures `niceScale` is computed in both the isEmpty branch and the normal path.
+
+**Usage:** Replace all occurrences of `maxValue` with `niceScale.niceMax` in geometry calculations:
 - Bounds: `computeCartesianChartBounds(..., niceScale = niceScale, ...)`
 - Grid: `drawHorizontalGrid(bounds, theme, niceScale.ticks.size - 1)`
 - Y-axis labels: `drawYAxisLabels(bounds, niceScale, theme, textMeasurer, valueFormatter)`
+
+**Both the isEmpty and normal rendering paths** use the same `niceScale`, avoiding duplication.
 
 ### 6. `BarChartRenderer.drawYAxisPanel()` — NiceScale for Panel Width
 
@@ -303,12 +318,13 @@ val yAxisWidthDp: Dp = with(density) {
 ```kotlin
 val niceScale = computeNiceTicks(maxValue, plotTheme.yAxisTickCount)
 val yAxisWidthDp: Dp = with(density) {
-    val widestLabel = niceScale.ticks
-        .map { formatAxisValue(it) }
-        .maxByOrNull { it.length }
-        ?.let { textMeasurer.measure(it, plotTheme.axisLabelStyle).size.width }
-        ?: 0f
-    (plotTheme.chartPadding.toPx() + widestLabel + plotTheme.axisLabelGap.toPx()).toDp()
+    val widestLabelWidth = niceScale.ticks
+        .maxOfOrNull { tick ->
+            val label = formatAxisValue(tick)
+            textMeasurer.measure(label, plotTheme.axisLabelStyle).size.width
+        }
+        ?.toFloat() ?: 0f
+    (plotTheme.chartPadding.toPx() + widestLabelWidth + plotTheme.axisLabelGap.toPx()).toDp()
 }
 ```
 
@@ -321,6 +337,8 @@ drawYAxisPanel(
     valueFormatter = valueFormatter
 )
 ```
+
+This ensures the panel width reserves space for the actual widest label (by pixel width), and the panel receives the same `niceScale` for consistent rendering.
 
 ### 8. `LineChartRenderer` — Same Pattern as Bar
 
@@ -383,24 +401,29 @@ Test cases for `computeNiceTicks`:
 Enhance existing render tests in `ui-charts/src/test/kotlin/...`:
 
 1. **Y-axis label visibility:**
-   - All tick labels have `textX >= 0` after bounds calculation
-   - No labels are hidden by the `if (textX >= 0f)` guard
+   - In `BarChartRenderTest.kt`, add assertion: all Y-axis label positions have `textX >= 0` after bounds calculation
+   - Verify no labels are hidden by the removed `if (textX >= 0f)` guard
+   - Test data: `ChartData` with maxValue=11143, verify all 6 ticks visible
 
-2. **Label overlap prevention:**
-   - Widest formatted label fits within the reserved Y-axis inset
-   - Bounds calculator measures across all ticks, not just max
+2. **Label pixel-width measurement (not string length):**
+   - Verify that bounds calculator calls `textMeasurer.measure(...).size.width`, not string length
+   - Test with labels of different lengths in a proportional font (e.g., "0.1" vs "1000" — shorter string but potentially wider)
 
 3. **Scrollable panel alignment:**
-   - `yAxisWidthDp` matches the actual widest label in the panel
-   - Panel labels and chart canvas labels align vertically
+   - In `PrismBarChartTest.kt`, verify `yAxisWidthDp` matches the actual widest formatted label width
+   - Check that Y-axis panel and chart canvas labels align vertically (no drift on scroll)
 
 4. **X-axis label edges:**
-   - First and last bar labels are visible (clamped, not clipped)
-   - Labels don't overflow the canvas
+   - Add regression test: first and last bar labels must be visible (clamped, not clipped)
+   - Compare before/after clamping logic; verify old behavior dropped first/last label at edges
 
 5. **Grid & tick consistency:**
-   - Grid line count matches tick count
-   - Grid lines align with tick marks
+   - Verify grid line count = `niceScale.ticks.size - 1`
+   - Confirm grid lines align exactly with tick marks
+
+6. **isEmpty edge case:**
+   - Test with `ChartData(dataPoints = emptyList(), series = emptyList())`
+   - Verify NiceScale computation still occurs (fallbackMaxValue = 1.0) and Y-axis renders correctly
 
 ### Manual Testing
 
@@ -409,16 +432,19 @@ Dashboard and detail screens with sample data:
 1. **Large data (11,143):**
    - Verify Y-axis shows `0, 2.5K, 5K, 7.5K, 10K, 12.5K` (not `0, 2.2K, 4.4K, ...`)
    - All labels visible
-   - Scrollable bar chart panel aligns
+   - Scrollable bar chart panel aligns with canvas labels
 
 2. **Small data (0–1 range):**
    - Verify Y-axis shows `0, 0.2, 0.4, 0.6, 0.8, 1.0` (not `0.1, 0.2, 0.3, ...`)
 
 3. **Bar charts with many categories:**
    - First and last bar labels visible at edges
-   - No label clipping
+   - No label clipping by boundary guard
 
-4. **Workout table stats (if rendered as chart):**
+4. **Negative data ranges** (if applicable):
+   - Verify clamp to `max(dataMax, 1e-10)` handles edge cases without fallback artifacts
+
+5. **Workout table stats (if rendered as chart):**
    - Duration in minutes displays sensibly
    - Dates display correctly with formatter integration
 
