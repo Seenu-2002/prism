@@ -114,10 +114,15 @@ class DefaultUiValueFormatterRegistry : UiValueFormatterRegistry {
      * Attempts to parse a date string in the following order:
      * 1. Epoch milliseconds (Long)
      * 2. Epoch seconds (Long, converted to millis)
-     * 3. ISO-8601 OffsetDateTime
-     * 4. ISO-8601 Instant
-     * 5. ISO-8601 LocalDateTime
-     * 6. ISO-8601 LocalDate
+     * 3. ISO-8601 datetime strings (in order):
+     *    - OffsetDateTime (e.g., "2021-01-01T00:00:00+05:00")
+     *    - Instant (e.g., "2021-01-01T00:00:00Z")
+     *    - LocalDateTime (interpreted in configured timezone)
+     *    - LocalDate (start-of-day in configured timezone)
+     *
+     * Note: OffsetDateTime and Instant are grouped alternatives in the spec but tried
+     * sequentially here, with OffsetDateTime first as it is more specific (explicit offset).
+     * This ordering provides sensible fallback behavior.
      *
      * @param raw The raw date string.
      * @return An Instant if parsing succeeds, or null if all formats fail.
@@ -170,15 +175,15 @@ class DefaultUiValueFormatterRegistry : UiValueFormatterRegistry {
     }
 
     /**
-     * Formats an Instant into a localized date string.
+     * Formats an Instant into a localized date/time string.
      *
      * @param instant The instant to format.
-     * @return A formatted date string.
+     * @return A formatted date/time string using configured date and time styles.
      */
     private fun formatInstant(instant: Instant): String {
         val config = Prism.uiValueFormattingConfig
         val zdt = instant.atZone(config.zoneId)
-        val formatter = DateTimeFormatter.ofLocalizedDate(config.dateStyle)
+        val formatter = DateTimeFormatter.ofLocalizedDateTime(config.dateStyle, config.timeStyle)
             .withLocale(config.locale)
         return zdt.format(formatter)
     }

@@ -54,8 +54,8 @@ class PrismDisplayValueTest {
             rawValue = "1609459200000",
             columnType = PrismColumnType.DATE
         )
-        // Should use default date formatter
-        result.shouldBe("Jan 1, 2021")
+        // Should use default date/time formatter
+        result.shouldBe("Jan 1, 2021, 12:00 AM")
     }
 
     @Test

@@ -60,7 +60,7 @@ class DefaultUiValueFormatterRegistryTest {
         )
         val formatter = registry.formatterForType(PrismColumnType.DATE)!!
         val result = formatter.format(context)
-        result.shouldBe("Jan 1, 2021")
+        result.shouldBe("Jan 1, 2021, 12:00 AM")
     }
 
     @Test
@@ -73,7 +73,7 @@ class DefaultUiValueFormatterRegistryTest {
         )
         val formatter = registry.formatterForType(PrismColumnType.DATE)!!
         val result = formatter.format(context)
-        result.shouldBe("Jan 1, 2021")
+        result.shouldBe("Jan 1, 2021, 12:00 AM")
     }
 
     @Test
@@ -86,7 +86,7 @@ class DefaultUiValueFormatterRegistryTest {
         )
         val formatter = registry.formatterForType(PrismColumnType.DATE)!!
         val result = formatter.format(context)
-        result.shouldBe("Jan 1, 2021")
+        result.shouldBe("Jan 1, 2021, 12:00 AM")
     }
 
     @Test
@@ -99,8 +99,8 @@ class DefaultUiValueFormatterRegistryTest {
         )
         val formatter = registry.formatterForType(PrismColumnType.DATE)!!
         val result = formatter.format(context)
-        // Should be converted to UTC and displayed
-        result.shouldBe("Dec 31, 2020")
+        // Should be converted to UTC and displayed (2021-01-01T00:00:00+05:00 = 2020-12-31T19:00:00 UTC)
+        result.shouldBe("Dec 31, 2020, 7:00 PM")
     }
 
     @Test
@@ -113,7 +113,7 @@ class DefaultUiValueFormatterRegistryTest {
         )
         val formatter = registry.formatterForType(PrismColumnType.DATE)!!
         val result = formatter.format(context)
-        result.shouldBe("Jan 1, 2021")
+        result.shouldBe("Jan 1, 2021, 10:30 AM")
     }
 
     @Test
@@ -126,7 +126,7 @@ class DefaultUiValueFormatterRegistryTest {
         )
         val formatter = registry.formatterForType(PrismColumnType.DATE)!!
         val result = formatter.format(context)
-        result.shouldBe("Jan 1, 2021")
+        result.shouldBe("Jan 1, 2021, 12:00 AM")
     }
 
     @Test
