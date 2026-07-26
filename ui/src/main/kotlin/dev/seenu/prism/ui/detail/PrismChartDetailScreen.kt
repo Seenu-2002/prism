@@ -40,6 +40,7 @@ import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
 import dev.seenu.prism.ui.table.toTableRecordQuery
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 import kotlinx.coroutines.flow.first
@@ -72,6 +73,7 @@ fun PrismChartDetailScreen(
     var selectedRow by remember { mutableStateOf<Map<String, String?>?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var schemas by remember { mutableStateOf(emptyList<dev.seenu.prism.core.model.TableSchema>()) }
 
     LaunchedEffect(chartId) {
         val logger = Prism.logger
@@ -125,6 +127,17 @@ fun PrismChartDetailScreen(
                 }
             }
         }
+        
+        // Discover schemas for formatting
+        when (val schemaResult = Prism.schemaProvider.discoverSchema()) {
+            is PrismResult.Success -> {
+                schemas = schemaResult.data
+            }
+            is PrismResult.Error -> {
+                Prism.logger.warn(TAG, "Failed to discover schemas: ${schemaResult.exception.message}")
+            }
+        }
+        
         isLoading = false
     }
 
@@ -228,6 +241,14 @@ fun PrismChartDetailScreen(
                                             onRowClick = { row -> selectedRow = row },
                                             columnLabel = { columnName ->
                                                 Prism.resolveColumnLabel(currentConfig.tableName, columnName)
+                                            },
+                                            cellValue = { column, rawValue ->
+                                                UiDisplayValueResolver.resolveDisplayValue(
+                                                    schemas = schemas,
+                                                    tableName = currentConfig.tableName,
+                                                    columnName = column,
+                                                    rawValue = rawValue
+                                                )
                                             }
                                         )
                                     } else {

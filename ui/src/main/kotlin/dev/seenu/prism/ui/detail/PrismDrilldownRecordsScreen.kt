@@ -37,6 +37,7 @@ import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.RecordTablePage
 import dev.seenu.prism.core.result.PrismResult
 import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 import kotlinx.coroutines.flow.first
 
@@ -64,6 +65,18 @@ fun PrismDrilldownRecordsScreen(
     var offset by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var schemas by remember { mutableStateOf(emptyList<dev.seenu.prism.core.model.TableSchema>()) }
+
+    LaunchedEffect(Unit) {
+        when (val schemaResult = Prism.schemaProvider.discoverSchema()) {
+            is PrismResult.Success -> {
+                schemas = schemaResult.data
+            }
+            is PrismResult.Error -> {
+                Prism.logger.warn(TAG, "Failed to discover schemas: ${schemaResult.exception.message}")
+            }
+        }
+    }
 
     LaunchedEffect(chartId, selectedXAxisValue, selectedXAxisIsNull) {
         isLoading = true
@@ -185,6 +198,14 @@ fun PrismDrilldownRecordsScreen(
                             theme = chartTheme,
                             columnLabel = { columnName ->
                                 Prism.resolveColumnLabel(currentConfig.tableName, columnName)
+                            },
+                            cellValue = { column, rawValue ->
+                                UiDisplayValueResolver.resolveDisplayValue(
+                                    schemas = schemas,
+                                    tableName = currentConfig.tableName,
+                                    columnName = column,
+                                    rawValue = rawValue
+                                )
                             }
                         )
                     }
@@ -245,3 +266,5 @@ internal fun resolveDrilldownContentState(
     }
     return DrilldownContentState.DATA
 }
+
+private const val TAG = "PrismDrilldownRecordsScreen"

@@ -48,6 +48,7 @@ import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
 import dev.seenu.prism.ui.table.previewTableRecordQuery
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 
@@ -75,6 +76,18 @@ fun PrismChartCreatorScreen(
     var tablePreviewPage by remember { mutableStateOf<RecordTablePage?>(null) }
     var tablePreviewErrorMessage by remember { mutableStateOf<String?>(null) }
     var isTablePreviewLoading by remember { mutableStateOf(false) }
+    var schemas by remember { mutableStateOf(emptyList<dev.seenu.prism.core.model.TableSchema>()) }
+
+    LaunchedEffect(Unit) {
+        when (val schemaResult = Prism.schemaProvider.discoverSchema()) {
+            is PrismResult.Success -> {
+                schemas = schemaResult.data
+            }
+            is PrismResult.Error -> {
+                Prism.logger.warn(TAG, "Failed to discover schemas: ${schemaResult.exception.message}")
+            }
+        }
+    }
 
     LaunchedEffect(
         uiState.chartType,
@@ -250,6 +263,14 @@ fun PrismChartCreatorScreen(
                                         theme = chartTheme,
                                         columnLabel = { columnName ->
                                             Prism.resolveColumnLabel(table.tableName, columnName)
+                                        },
+                                        cellValue = { column, rawValue ->
+                                            UiDisplayValueResolver.resolveDisplayValue(
+                                                schemas = schemas,
+                                                tableName = table.tableName,
+                                                columnName = column,
+                                                rawValue = rawValue
+                                            )
                                         }
                                     )
                                 }
@@ -301,3 +322,4 @@ fun PrismChartCreatorScreen(
 }
 
 private const val TABLE_PREVIEW_LIMIT = 20
+private const val TAG = "PrismChartCreatorScreen"

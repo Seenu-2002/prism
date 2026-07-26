@@ -44,6 +44,7 @@ import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
 import dev.seenu.prism.ui.table.toTableRecordQuery
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 
@@ -68,6 +69,18 @@ fun PrismDashboardScreen(
     viewModel: DashboardViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var schemas by remember { mutableStateOf(emptyList<dev.seenu.prism.core.model.TableSchema>()) }
+
+    LaunchedEffect(Unit) {
+        when (val result = Prism.schemaProvider.discoverSchema()) {
+            is PrismResult.Success -> {
+                schemas = result.data
+            }
+            is PrismResult.Error -> {
+                Prism.logger.warn("PrismDashboardScreen", "Failed to discover schemas: ${result.exception.message}")
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier,
@@ -124,6 +137,7 @@ fun PrismDashboardScreen(
                         ChartCard(
                             config = config,
                             chartData = uiState.chartDataMap[config.id],
+                            schemas = schemas,
                             onClick = { onChartClick(config.id) }
                         )
                     }
@@ -137,6 +151,7 @@ fun PrismDashboardScreen(
 private fun ChartCard(
     config: ChartConfig,
     chartData: ChartData?,
+    schemas: List<dev.seenu.prism.core.model.TableSchema>,
     onClick: () -> Unit
 ) {
     val chartTheme = LocalPrismChartTheme.current
@@ -213,6 +228,14 @@ private fun ChartCard(
                                 theme = chartTheme,
                                 columnLabel = { columnName ->
                                     Prism.resolveColumnLabel(config.tableName, columnName)
+                                },
+                                cellValue = { column, rawValue ->
+                                    UiDisplayValueResolver.resolveDisplayValue(
+                                        schemas = schemas,
+                                        tableName = config.tableName,
+                                        columnName = column,
+                                        rawValue = rawValue
+                                    )
                                 }
                             )
                         }
