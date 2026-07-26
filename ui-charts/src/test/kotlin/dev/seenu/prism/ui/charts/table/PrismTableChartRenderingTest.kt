@@ -202,4 +202,44 @@ class PrismTableChartRenderingTest {
         rule.onNodeWithText("transaction_date").assertIsDisplayed()
         rule.onNodeWithText("payment_status").assertIsDisplayed()
     }
+
+    @Test
+    fun cellValue_lambda_transforms_raw_value_to_display_text() {
+        val epochMillisString = "1705276800000" // 2024-01-15 00:00:00 UTC
+        val formattedDateText = "Jan 15, 2024"
+        
+        val page = RecordTablePage(
+            columns = listOf("date_column", "name"),
+            rows = listOf(
+                mapOf("date_column" to epochMillisString, "name" to "Transaction A"),
+                mapOf("date_column" to null, "name" to "Transaction B")
+            ),
+            limit = 20,
+            offset = 0,
+            hasMore = false
+        )
+
+        rule.setContent {
+            PrismTableChart(
+                page = page,
+                modifier = Modifier.size(360.dp, 220.dp),
+                cellValue = { column, rawValue ->
+                    when {
+                        column == "date_column" && rawValue == epochMillisString -> formattedDateText
+                        else -> rawValue
+                    }
+                },
+                theme = DefaultPrismChartTheme()
+            )
+        }
+
+        // Cell with transformed value should show formatted text
+        rule.onNodeWithText(formattedDateText).assertIsDisplayed()
+        // Raw epoch value should NOT be displayed
+        rule.onAllNodesWithText(epochMillisString).assertCountEquals(0)
+        // Null cell should still render placeholder
+        rule.onNodeWithText("—").assertIsDisplayed()
+        // Non-transformed value should still render raw
+        rule.onNodeWithText("Transaction A").assertIsDisplayed()
+    }
 }

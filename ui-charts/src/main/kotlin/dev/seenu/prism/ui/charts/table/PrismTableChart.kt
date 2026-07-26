@@ -45,6 +45,10 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  * @param columnLabel   Optional function to map column names for display in headers.
  *                      Defaults to identity (no transformation). The mapping only
  *                      affects header display; data rows always show raw column values.
+ * @param cellValue     Optional function to transform raw cell values for display.
+ *                      Receives (columnName, rawValue) and returns display text.
+ *                      Defaults to identity (no transformation). Null raw values bypass
+ *                      this function; the placeholder "—" is applied by the table UI.
  * @param selectedRow   The currently-selected row (must be referentially equal to the
  *                      map object returned via [onRowClick] to receive the highlight).
  * @param onRowClick    Optional callback invoked when the user taps a data row.
@@ -58,6 +62,7 @@ fun PrismTableChart(
     theme: ChartTheme = DefaultPrismChartTheme(),
     minCellWidth: Dp = 120.dp,
     columnLabel: (String) -> String = { it },
+    cellValue: (columnName: String, rawValue: String?) -> String? = { _, value -> value },
     selectedRow: Map<String, String?>? = null,
     onRowClick: ((row: Map<String, String?>) -> Unit)? = null
 ) {
@@ -119,7 +124,11 @@ fun PrismTableChart(
                 else -> theme.backgroundColor
             }
 
-            val values = page.columns.map { column -> row[column] ?: "—" }
+            val values = page.columns.map { column -> 
+                val rawValue = row[column]
+                val displayValue = cellValue(column, rawValue)
+                displayValue ?: "—"
+            }
             var rowModifier: Modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(horizontalScrollState)
