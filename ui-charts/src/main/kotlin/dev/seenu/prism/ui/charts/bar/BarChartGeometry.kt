@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.ui.charts.common.RenderSeries
 import dev.seenu.prism.ui.charts.common.computeCartesianChartBounds
+import dev.seenu.prism.ui.charts.common.computeNiceTicks
 import dev.seenu.prism.ui.charts.contract.BarGrouping
 import dev.seenu.prism.ui.charts.contract.ChartTheme
 
@@ -78,7 +79,7 @@ internal fun computeBarLayout(
         density = density,
         theme = boundsTheme,
         textMeasurer = textMeasurer,
-        maxValue = maxValue,
+        niceScale = computeNiceTicks(maxValue, theme.yAxisTickCount),
         hasLabels = true,
     )
 

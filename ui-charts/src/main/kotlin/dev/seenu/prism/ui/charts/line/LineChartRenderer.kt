@@ -12,6 +12,7 @@ import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.ui.charts.common.ChartBounds
 import dev.seenu.prism.ui.charts.common.computeCartesianChartBounds
+import dev.seenu.prism.ui.charts.common.computeNiceTicks
 import dev.seenu.prism.ui.charts.common.resolveRenderSeries
 import dev.seenu.prism.ui.charts.common.drawAxes
 import dev.seenu.prism.ui.charts.common.drawHorizontalGrid
@@ -87,7 +88,7 @@ internal object LineChartRenderer {
                 canvasSize = size,
                 theme = boundsThemeAllHidden,
                 textMeasurer = textMeasurer,
-                maxValue = fallbackMaxValue,
+                niceScale = computeNiceTicks(fallbackMaxValue, theme.yAxisTickCount),
                 hasLabels = true
             )
             drawRect(color = theme.backgroundColor)
@@ -127,7 +128,7 @@ internal object LineChartRenderer {
             canvasSize = size,
             theme = boundsTheme,
             textMeasurer = textMeasurer,
-            maxValue = maxValue,
+            niceScale = computeNiceTicks(maxValue, theme.yAxisTickCount),
             hasLabels = true
         )
 
