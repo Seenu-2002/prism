@@ -84,6 +84,7 @@ Save/load compatibility rules:
 - **Save:** new charts always persist `filterExpression`. If the expression is a flat `AND` group of rules, Prism also mirrors it into the legacy `filters` field so older readers can still understand simple configs.
 - **Round-trip:** loading a legacy config and saving it again may rewrite it into canonical tree form, but the logical filter behavior must remain identical.
 - **Stored rows:** existing rows in the internal chart-config database do not need a schema migration because the payload remains a serializable JSON blob. Old rows are read through the defaulted `filterExpression` field, canonicalized in memory, and only rewritten in canonical tree form when the user saves.
+- **Nested trees:** nested filter trees are not required to round-trip in older Prism readers. Only flat `AND` trees are mirrored into the legacy `filters` field for older compatibility; nested trees rely on `filterExpression` and are intentionally unsupported by older clients.
 
 Compatibility matrix:
 
@@ -152,7 +153,15 @@ sealed interface FilterDraftAction {
 }
 ```
 
-The path format is the same `root/0/1` validation path used for errors. `AddRule` and `AddGroup` insert into the addressed group; `Update*` mutates the addressed node; `RemoveNode` deletes the addressed node; `Clear` resets the draft to `null`.
+The path format is the same `root/0/1` validation path used for errors. Paths always point at the addressed node, except `AddRule` and `AddGroup`, which use the path as the insertion target (the parent group). `AddRule(root)` and `AddGroup(root)` create the root group when the draft is `null`. `Update*` mutates the addressed node, `RemoveNode` deletes the addressed node, and `Clear` resets the draft to `null`.
+
+| Action | Example path | Meaning |
+|--------|--------------|---------|
+| `AddRule` | `root` | Add a rule to the root group; create the root if needed |
+| `AddGroup` | `root/1` | Add a nested group inside child group 1 |
+| `UpdateRule` | `root/0/2` | Update the rule at child index 2 of group `root/0` |
+| `UpdateGroupOperator` | `root/0` | Change the operator for group `root/0` |
+| `RemoveNode` | `root/0/2` | Remove the addressed rule or group |
 
 The editor supports:
 
@@ -168,6 +177,7 @@ The editor supports:
 The creator ViewModel owns the draft filter tree so preview and save always use the same configuration the user sees. Draft cleanup (for example, collapsing deleted nodes back to `null`) happens in the ViewModel, while canonical tree normalization for persisted configs happens in `:core`.
 An unfiltered chart is represented by `filterExpression = null`. The UI may temporarily hold an empty root group while editing, but deleting the last rule or group must collapse the draft back to `null` instead of saving an empty tree.
 Groups are not auto-collapsed when they end up with a single child; the group stays explicit so paths and grouping semantics remain stable.
+Selecting a different table resets the draft to `null`, because filters are table-specific. A schema refresh does not clear the draft; it revalidates the existing tree and marks stale nodes if the table still matches but column metadata changed.
 
 ### Allowed operators by column type
 
