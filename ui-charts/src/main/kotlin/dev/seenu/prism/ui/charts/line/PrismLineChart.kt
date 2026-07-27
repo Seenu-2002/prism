@@ -202,10 +202,13 @@ fun PrismLineChart(
 
             val effectiveSpacingPx = minPointSpacingPx * zoomFactor
 
-            // Y-axis panel width — mirrors computeCartesianChartBounds left inset
+            // Y-axis panel width — mirrors computeCartesianChartBounds left inset.
+            // Measure all tick labels to find the widest, so the panel never clips a label.
             val yAxisWidthDp: Dp = with(density) {
-                val sample = textMeasurer.measure(formatAxisValue(maxValue), plotTheme.axisLabelStyle)
-                (plotTheme.chartPadding.toPx() + sample.size.width + plotTheme.axisLabelGap.toPx()).toDp()
+                val widestLabelWidth = niceScale.ticks.maxOf { tick ->
+                    textMeasurer.measure(formatAxisValue(tick), plotTheme.axisLabelStyle).size.width
+                }
+                (plotTheme.chartPadding.toPx() + widestLabelWidth + plotTheme.axisLabelGap.toPx()).toDp()
             }
 
             // Minimum scrollable content width: padding + (n-1) spacings + padding
