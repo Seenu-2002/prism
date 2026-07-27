@@ -60,7 +60,7 @@ enum class FilterGroupOperator { AND, OR }
 data class FilterGroup(
     val operator: FilterGroupOperator = FilterGroupOperator.AND,
     val children: List<FilterExpression> = emptyList()
-)
+) : FilterExpression
 ```
 
 `ChartConfig`, `ChartQuery`, and `RecordQuery` get an optional `filterExpression: FilterExpression? = null`.
@@ -70,6 +70,13 @@ The existing flat `filters: List<Filter>` shape stays available during migration
 ### `:ui`
 
 Add a `FilterBuilderSection` to `PrismChartCreatorScreen`.
+
+The creator screen owns the draft tree in `ChartCreatorViewModel` as a `filterDraft: FilterExpression?` field. `FilterBuilderSection` is stateless and receives:
+
+- the current draft tree
+- available columns and schema types for the selected table
+- callbacks for add/update/remove actions
+- a validation state for disabled save/preview behavior
 
 The editor supports:
 
@@ -81,7 +88,7 @@ The editor supports:
 - entering rule values
 - deleting rules and groups
 
-The creator ViewModel owns a draft filter tree so preview and save always use the same configuration the user sees.
+The creator ViewModel owns the draft filter tree so preview and save always use the same configuration the user sees. A normalization helper in the UI/backend boundary converts legacy flat filters into a canonical tree before preview or save.
 An unfiltered chart is represented by `filterExpression = null`. The UI may temporarily hold an empty root group while editing, but deleting the last rule or group must collapse the draft back to `null` instead of saving an empty tree.
 
 ### Allowed operators by column type
@@ -102,6 +109,12 @@ Canonical value rules:
 - **Date rules:** store the raw date string as entered; the UI must only allow values that it can format back consistently from schema-aware input.
 - **Boolean rules:** store `true` / `false` strings.
 - **CONTAINS / NOT_CONTAINS:** the backend escapes `%`, `_`, and `\` before binding the `LIKE` parameter and uses `ESCAPE '\\'`.
+
+### Stale schema behavior
+
+- If a saved filter references a deleted or renamed column, the creator shows the rule as stale and disables save/preview until the user fixes or removes it.
+- If a column's type changes, the editor re-evaluates the allowed operator set; an operator that is no longer valid marks the rule stale.
+- If backend query execution encounters a stale column reference in an already-saved config, it returns `PrismResult.Error` instead of silently dropping the rule.
 
 ### `:db-room`
 
