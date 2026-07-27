@@ -58,10 +58,13 @@ class NiceAxisTicksIntegrationTest {
     /**
      * For a data max just below 100 000, NiceScale should produce niceMax = 100 000
      * with 0.0 and niceMax both present in the tick list, and every tick a round number.
+     *
+     * Note: the CartesianBoundsCalculator widest-label path requires an instrumented test
+     * due to [androidx.compose.ui.text.TextMeasurer] dependency.
      */
     @Test
-    @DisplayName("CartesianBounds calculator measures widest tick label")
-    fun cartesianBoundsCalculatorMeasuresWidestTickLabel() {
+    @DisplayName("NiceScale for 99999 produces niceMax of 100000")
+    fun niceScaleFor99999ProducesNiceMaxOf100000() {
         val niceScale = computeNiceTicks(99999.0, 5)
 
         niceScale.niceMax shouldBe 100_000.0
@@ -76,32 +79,29 @@ class NiceAxisTicksIntegrationTest {
     }
 
     /**
-     * The `coerceIn(0f, (width - labelWidth).coerceAtLeast(0f))` clamp used for
-     * X-axis labels must handle all edge cases correctly:
-     * normal, left-overflow, right-overflow, and label wider than the canvas.
+     * Validates the mathematical invariants of the clamping approach used in
+     * `drawXAxisLabels`: `x.coerceIn(0f, (canvasWidth - labelWidth).coerceAtLeast(0f))`.
+     *
+     * Note: the production path ([AxisRenderer.drawXAxisLabels]) requires a Compose
+     * [androidx.compose.ui.graphics.drawscope.DrawScope] and is covered by instrumented tests.
      */
     @Test
-    @DisplayName("X-axis label clamping always draws labels within canvas bounds")
-    fun xAxisLabelClampingAlwaysDrawsLabels() {
+    @DisplayName("X-axis label coerceIn range handles all edge cases")
+    fun xAxisLabelCoerceInRangeHandlesAllEdgeCases() {
         val canvasWidth = 300f
         val labelWidth = 40f
         val maxLeft = (canvasWidth - labelWidth).coerceAtLeast(0f) // 260f
 
         // Normal case — label fits without adjustment
-        val clampedNormal = 150f.coerceIn(0f, maxLeft)
-        clampedNormal shouldBe 150f
+        150f.coerceIn(0f, maxLeft) shouldBe 150f
 
         // Left edge — label starts before canvas origin
-        val clampedLeft = (-20f).coerceIn(0f, maxLeft)
-        clampedLeft shouldBe 0f
+        (-20f).coerceIn(0f, maxLeft) shouldBe 0f
 
         // Right edge — label extends past canvas right edge
-        val clampedRight = 290f.coerceIn(0f, maxLeft)
-        clampedRight shouldBe 260f
+        290f.coerceIn(0f, maxLeft) shouldBe 260f
 
-        // Label wider than canvas — both bounds collapse to 0
-        val wideMax = (canvasWidth - 400f).coerceAtLeast(0f) // 0f
-        val clampedWide = 0f.coerceIn(0f, wideMax)
-        clampedWide shouldBe 0f
+        // Label wider than canvas — upper bound collapses to 0, label pinned at origin
+        0f.coerceIn(0f, (canvasWidth - 400f).coerceAtLeast(0f)) shouldBe 0f
     }
 }
