@@ -1,0 +1,141 @@
+# Chart Filters — Design Spec
+
+**Date:** 2026-07-27  
+**Branch:** `master`  
+**Status:** Draft
+
+---
+
+## Problem
+
+Chart configs can currently only express flat `AND` filters. That is enough for simple cases like "expense by category", but not for real filtering workflows where users need grouped conditions such as:
+
+- category = Food AND (amount > 100 OR amount IS NULL)
+- (paymentMethod = Cash OR paymentMethod = Card) AND date >= 2026-01-01
+
+Users need to define these filters while configuring a chart, save them with the chart, and have the same filters apply everywhere the chart config is used.
+
+---
+
+## Goals
+
+- Support nested filter groups with `AND` / `OR`.
+- Save filters on `ChartConfig` so they apply to preview, chart rendering, saved charts, and drilldown.
+- Keep the editor in `:ui` and the SQL translation in `:db-room`.
+- Preserve backward compatibility for existing flat filter configs.
+- Keep query execution parameterized.
+
+## Non-Goals
+
+- Advanced expression syntax or free-form SQL.
+- Cross-table joins or relational filtering.
+- New chart types or rendering changes.
+- Server-side filtering outside Prism.
+
+---
+
+## Architecture
+
+### `:core`
+
+Introduce a recursive filter model that can represent both rules and groups.
+
+#### New types
+
+```kotlin
+@Serializable
+data class FilterRule(
+    val column: String,
+    val operator: FilterOperator,
+    val value: String
+)
+
+@Serializable
+enum class FilterGroupOperator { AND, OR }
+
+@Serializable
+data class FilterGroup(
+    val operator: FilterGroupOperator = FilterGroupOperator.AND,
+    val children: List<FilterExpression> = emptyList()
+)
+
+@Serializable
+sealed interface FilterExpression
+
+@Serializable
+data class FilterRuleExpression(val rule: FilterRule) : FilterExpression
+
+@Serializable
+data class FilterGroupExpression(val group: FilterGroup) : FilterExpression
+```
+
+`ChartConfig` gets a saved root filter expression, with the current flat `filters` path treated as a legacy compatibility path for simple `AND` cases. The new editor writes the recursive expression tree, and backend query builders use that tree when present.
+
+### `:ui`
+
+Add a `FilterBuilderSection` to `PrismChartCreatorScreen`.
+
+The editor supports:
+
+- adding a root group
+- adding nested groups inside groups
+- adding rules inside groups
+- changing group operator (`AND` / `OR`)
+- choosing operators based on column type
+- entering rule values
+- deleting rules and groups
+
+The creator ViewModel owns a draft filter tree so preview and save always use the same configuration the user sees.
+
+### `:db-room`
+
+Update the SQL builders to translate the recursive tree into parameterized `WHERE` clauses.
+
+Rules are rendered as parameterized comparisons, and groups are wrapped in parentheses to preserve precedence. The same translator is used for:
+
+- chart preview / saved chart queries
+- drilldown record queries
+
+---
+
+## Data Flow
+
+1. User configures a chart in `PrismChartCreatorScreen`.
+2. The creator ViewModel updates an in-memory filter tree.
+3. Preview/save serializes that tree onto `ChartConfig`.
+4. `RoomAnalyticsDataSource` translates the tree into SQL with grouped conditions.
+5. `PrismChartDetailScreen` and drilldown record screens reuse the same saved tree.
+
+---
+
+## Compatibility
+
+- Existing charts with flat `filters` remain valid.
+- A flat filter list is treated as a single `AND` group.
+- New nested filters are saved in the recursive model.
+- Drilldown adds its own selection filter as an outer `AND` so saved chart filters are preserved.
+
+---
+
+## Error Handling
+
+- Invalid or incomplete rules are blocked in the creator UI before save.
+- SQL translation never concatenates untrusted values into SQL literals.
+- If a filter tree cannot be translated, the backend returns `PrismResult.Error` instead of throwing across the module boundary.
+
+---
+
+## Testing
+
+- `:core`: serialization tests for the new filter model and compatibility cases.
+- `:ui`: ViewModel tests for add/remove rule and group behavior; screen tests for the filter builder.
+- `:db-room`: SQL builder tests for nested `AND` / `OR` precedence, parameter order, and compatibility with flat filters.
+- End-to-end sample coverage for a chart filtered by category and a grouped numeric rule.
+
+---
+
+## Open Questions
+
+- Should the first release support only the existing operator set, or add `BETWEEN` for numbers/dates?
+- Should empty groups be allowed in drafts, or blocked immediately?
+
