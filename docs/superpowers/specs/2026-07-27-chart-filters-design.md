@@ -47,6 +47,7 @@ Introduce a recursive filter model that can represent both rules and groups.
 sealed interface FilterExpression
 
 @Serializable
+@kotlinx.serialization.SerialName("rule")
 data class Filter(
     val column: String,
     val operator: FilterOperator,
@@ -57,6 +58,7 @@ data class Filter(
 enum class FilterGroupOperator { AND, OR }
 
 @Serializable
+@kotlinx.serialization.SerialName("group")
 data class FilterGroup(
     val operator: FilterGroupOperator = FilterGroupOperator.AND,
     val children: List<FilterExpression> = emptyList()
@@ -66,6 +68,8 @@ data class FilterGroup(
 `ChartConfig`, `ChartQuery`, and `RecordQuery` get an optional `filterExpression: FilterExpression? = null`.
 
 This is a type evolution, not a rename: the existing `dev.seenu.prism.core.query.Filter` remains the leaf rule type and simply participates in the recursive tree via `FilterExpression`.
+
+Persisted JSON uses a `type` polymorphic discriminator. Leaf rules serialize as `{"type":"rule", ...}` and groups serialize as `{"type":"group", ...}`. The shared serializer lives with chart config persistence in `:db-room`; there is no per-layer custom adapter.
 
 The existing flat `filters: List<Filter>` shape stays available during migration and is treated as a legacy `AND`-only bridge. New saves write `filterExpression`; old configs that only have flat filters still deserialize and behave as a single `AND` group. If both shapes are present, `filterExpression` wins and `filters` is ignored.
 
@@ -193,6 +197,20 @@ Rules are rendered as parameterized comparisons, and groups are wrapped in paren
 
 - chart preview / saved chart queries
 - drilldown record queries
+
+Concrete backend ownership:
+
+- `ChartConfig.canonicalFilterExpression()` in `:core` provides the one normalized tree for any config.
+- `ChartQuery.fromConfig(...)` and `ChartConfig.toTableRecordQuery(...)` consume the canonical tree and copy it into the query object.
+- `RoomAnalyticsDataSource.buildSql(...)` and `RoomAnalyticsDataSource.buildRecordQuery(...)` use a single internal `FilterExpressionSqlTranslator`.
+- `RoomChartConfigStore` persists the canonical config shape and is responsible for round-tripping the polymorphic JSON.
+
+Backend malformed-tree rules:
+
+- empty group -> `PrismResult.Error`
+- single-child group -> valid and rendered with parentheses around the child
+- unknown node type or unknown operator -> `PrismResult.Error`
+- any invalid descendant makes the whole tree invalid
 
 ### SQL comparison mapping
 
