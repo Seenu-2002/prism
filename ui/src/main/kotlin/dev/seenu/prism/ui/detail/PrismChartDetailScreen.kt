@@ -302,7 +302,7 @@ fun PrismChartDetailScreen(
                                         )
                                         point.metadata.forEach { (key, value) ->
                                             Text(
-                                                text = "$key: $value",
+                                                text = "${Prism.resolveColumnLabel(currentConfig.tableName, key)}: $value",
                                                 style = MaterialTheme.typography.bodyMedium
                                             )
                                         }
