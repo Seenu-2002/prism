@@ -69,7 +69,8 @@ data class FilterGroup(
 
 This is a type evolution, not a rename: the existing `dev.seenu.prism.core.query.Filter` remains the leaf rule type and simply participates in the recursive tree via `FilterExpression`.
 
-Persisted JSON uses a `type` polymorphic discriminator. Leaf rules serialize as `{"type":"rule", ...}` and groups serialize as `{"type":"group", ...}`. The shared serializer lives with chart config persistence in `:db-room`; there is no per-layer custom adapter.
+Persisted JSON uses a `type` polymorphic discriminator. Leaf rules serialize as `{"type":"rule", ...}` and groups serialize as `{"type":"group", ...}`. There is no per-layer custom adapter.
+The serializer configuration itself is owned by `:core` as a shared helper used by all chart-config round-tripping paths and tested directly in `:core`. `:db-room` consumes that shared serializer for persistence; it does not define a second, divergent JSON shape.
 
 The existing flat `filters: List<Filter>` shape stays available during migration and is treated as a legacy `AND`-only bridge. New saves write `filterExpression`; old configs that only have flat filters still deserialize and behave as a single `AND` group. If both shapes are present, `filterExpression` wins and `filters` is ignored.
 
@@ -80,6 +81,7 @@ Save/load compatibility rules:
 - **Load:** if `filterExpression` is present, it is authoritative. Otherwise, legacy `filters` are wrapped in a single `AND` group.
 - **Save:** new charts always persist `filterExpression`. If the expression is a flat `AND` group of rules, Prism also mirrors it into the legacy `filters` field so older readers can still understand simple configs.
 - **Round-trip:** loading a legacy config and saving it again may rewrite it into canonical tree form, but the logical filter behavior must remain identical.
+- **Stored rows:** existing rows in the internal chart-config database do not need a schema migration because the payload remains a serializable JSON blob. Old rows are read through the defaulted `filterExpression` field, canonicalized in memory, and only rewritten in canonical tree form when the user saves.
 
 Concrete JSON examples:
 
@@ -126,8 +128,21 @@ The creator screen owns the draft tree in `ChartCreatorViewModel` as a `filterDr
 
 - the current draft tree
 - available columns and schema types for the selected table
-- callbacks for add/update/remove actions
+- a single `onAction(FilterDraftAction)` callback
 - a validation state for disabled save/preview behavior
+
+```kotlin
+sealed interface FilterDraftAction {
+    data class AddRule(val path: String) : FilterDraftAction
+    data class AddGroup(val path: String) : FilterDraftAction
+    data class UpdateRule(val path: String, val rule: Filter) : FilterDraftAction
+    data class UpdateGroupOperator(val path: String, val operator: FilterGroupOperator) : FilterDraftAction
+    data class RemoveNode(val path: String) : FilterDraftAction
+    data object Clear : FilterDraftAction
+}
+```
+
+The path format is the same `root/0/1` validation path used for errors. `AddRule` and `AddGroup` insert into the addressed group; `Update*` mutates the addressed node; `RemoveNode` deletes the addressed node; `Clear` resets the draft to `null`.
 
 The editor supports:
 
