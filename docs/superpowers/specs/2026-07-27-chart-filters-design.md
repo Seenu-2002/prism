@@ -67,6 +67,8 @@ data class FilterGroup(
 
 `ChartConfig`, `ChartQuery`, and `RecordQuery` get an optional `filterExpression: FilterExpression? = null`.
 
+`ChartConfig` remains source-compatible for existing callers by keeping the legacy `filters: List<Filter> = emptyList()` parameter and adding `filterExpression` with a default of `null`. New code can pass either shape, but the canonical path is always `filterExpression` when present.
+
 This is a type evolution, not a rename: the existing `dev.seenu.prism.core.query.Filter` remains the leaf rule type and simply participates in the recursive tree via `FilterExpression`.
 
 Persisted JSON uses a `type` polymorphic discriminator. Leaf rules serialize as `{"type":"rule", ...}` and groups serialize as `{"type":"group", ...}`. There is no per-layer custom adapter.
@@ -82,6 +84,14 @@ Save/load compatibility rules:
 - **Save:** new charts always persist `filterExpression`. If the expression is a flat `AND` group of rules, Prism also mirrors it into the legacy `filters` field so older readers can still understand simple configs.
 - **Round-trip:** loading a legacy config and saving it again may rewrite it into canonical tree form, but the logical filter behavior must remain identical.
 - **Stored rows:** existing rows in the internal chart-config database do not need a schema migration because the payload remains a serializable JSON blob. Old rows are read through the defaulted `filterExpression` field, canonicalized in memory, and only rewritten in canonical tree form when the user saves.
+
+Compatibility matrix:
+
+| Stored shape | Load behavior | Save behavior |
+|-------------|---------------|---------------|
+| Legacy `filters` only | Convert to canonical `AND` group in memory | Rewritten to canonical tree; mirrors back to `filters` only when the tree is a flat `AND` of rules |
+| Canonical `filterExpression` only | Use as-is | Persist as canonical tree |
+| Mixed `filters` + `filterExpression` | `filterExpression` wins | Persist canonical tree; ignore legacy `filters` for query behavior |
 
 Concrete JSON examples:
 
@@ -153,9 +163,11 @@ The editor supports:
 - choosing operators based on column type
 - entering rule values
 - deleting rules and groups
+- no reorder UI in v1; sibling order is append-only to keep paths stable
 
 The creator ViewModel owns the draft filter tree so preview and save always use the same configuration the user sees. Draft cleanup (for example, collapsing deleted nodes back to `null`) happens in the ViewModel, while canonical tree normalization for persisted configs happens in `:core`.
 An unfiltered chart is represented by `filterExpression = null`. The UI may temporarily hold an empty root group while editing, but deleting the last rule or group must collapse the draft back to `null` instead of saving an empty tree.
+Groups are not auto-collapsed when they end up with a single child; the group stays explicit so paths and grouping semantics remain stable.
 
 ### Allowed operators by column type
 
@@ -212,6 +224,27 @@ Rules are rendered as parameterized comparisons, and groups are wrapped in paren
 
 - chart preview / saved chart queries
 - drilldown record queries
+
+Drilldown composition example:
+
+```kotlin
+// Saved chart filters:
+// AND(
+//   OR(category = Food, category = Travel),
+//   amount > 100
+// )
+//
+// User taps a point with x-axis value category = Food.
+//
+// Final drilldown tree:
+// AND(
+//   AND(
+//     OR(category = Food, category = Travel),
+//     amount > 100
+//   ),
+//   category = Food
+// )
+```
 
 Concrete backend ownership:
 
