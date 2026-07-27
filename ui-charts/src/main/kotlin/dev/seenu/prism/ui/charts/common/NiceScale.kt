@@ -28,7 +28,7 @@ internal data class NiceScale(
  * 2. Computes roughStep = dataMax / targetCount
  * 3. Extracts magnitude = 10^floor(log10(roughStep))
  * 4. Normalizes by dividing roughStep by magnitude
- * 5. Picks the nice fraction from {1.0, 2.0, 2.5, 5.0, 10.0} using threshold selection:
+ * 5. Picks the nice fraction from {1.0, 2.0, 5.0, 10.0} using threshold selection:
  *    - If normalized < 1.5 → pick 1.0
  *    - If normalized < 3.0 → pick 2.0
  *    - If normalized < 7.0 → pick 5.0

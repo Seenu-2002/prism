@@ -173,9 +173,13 @@ fun PrismLineChart(
     // Column/Row legend wrapper (or the plain Box when showLegend = false).
     val plot: @Composable () -> Unit = {
         if (scrollable) {
-            val minValue = data.dataPoints.minOf { it.value }
-            val maxValue = data.dataPoints.maxOf { it.value }
-                .let { if (it == minValue) minValue + 1.0 else it }
+            val allValues = if (data.series.isNotEmpty()) {
+                data.series.flatMap { s -> s.dataPoints.map { it.value } }
+            } else {
+                data.dataPoints.map { it.value }
+            }
+            val minValue = allValues.min()
+            val maxValue = allValues.max().let { if (it == minValue) minValue + 1.0 else it }
 
             val niceScale = computeNiceTicks(maxValue, plotTheme.yAxisTickCount)
 

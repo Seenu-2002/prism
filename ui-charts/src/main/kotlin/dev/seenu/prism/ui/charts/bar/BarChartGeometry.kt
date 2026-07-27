@@ -74,12 +74,13 @@ internal fun computeBarLayout(
         object : ChartTheme by theme { override val showYAxisLabels: Boolean get() = false }
     } else theme
 
+    val niceScale = computeNiceTicks(maxValue, theme.yAxisTickCount)
     val bounds = computeCartesianChartBounds(
         canvasSize = canvasSize,
         density = density,
         theme = boundsTheme,
         textMeasurer = textMeasurer,
-        niceScale = computeNiceTicks(maxValue, theme.yAxisTickCount),
+        niceScale = niceScale,
         hasLabels = true,
     )
 
@@ -92,7 +93,7 @@ internal fun computeBarLayout(
         (bounds.width - total) / categoryCount to total / (categoryCount + 1)
     }
 
-    fun heightFor(value: Double): Float = ((value / maxValue) * bounds.height).toFloat()
+    fun heightFor(value: Double): Float = ((value / niceScale.niceMax) * bounds.height).toFloat()
     fun slotLeft(category: Int): Float = bounds.left + slotSpacing + category * (slotWidth + slotSpacing)
 
     val slots = mutableListOf<BarSlot>()

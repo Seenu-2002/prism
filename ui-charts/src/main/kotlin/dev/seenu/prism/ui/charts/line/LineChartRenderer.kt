@@ -127,6 +127,7 @@ internal object LineChartRenderer {
             theme
         }
         val niceScale = computeNiceTicks(maxValue, theme.yAxisTickCount)
+        val niceValueRange = niceScale.niceMax - minValue
         val bounds = computeCartesianChartBounds(
             canvasSize = size,
             theme = boundsTheme,
@@ -172,7 +173,7 @@ internal object LineChartRenderer {
         fun xForIndex(i: Int): Float =
             if (categoryCount == 1) bounds.left + bounds.width / 2f else bounds.left + i * stepX
         fun yForValue(value: Double): Float =
-            bounds.bottom - ((value - minValue) / valueRange).toFloat() * bounds.height * animationProgress
+            bounds.bottom - ((value - minValue) / niceValueRange).toFloat() * bounds.height * animationProgress
 
         // 5. X-axis labels (category labels from the longest series)
         if (theme.showXAxisLabels) {
