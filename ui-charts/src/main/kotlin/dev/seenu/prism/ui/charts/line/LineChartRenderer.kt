@@ -114,8 +114,6 @@ internal object LineChartRenderer {
         val allValues = visibleSeries.flatMap { s -> s.dataPoints.map { it.value } }
         val minValue = allValues.min()
         val maxValue = allValues.max().let { if (it == minValue) minValue + 1.0 else it }
-        val valueRange = maxValue - minValue
-
         // Category axis is driven by the longest visible series.
         val labelPoints = visibleSeries.maxByOrNull { it.dataPoints.size }!!.dataPoints
         val categoryCount = labelPoints.size
