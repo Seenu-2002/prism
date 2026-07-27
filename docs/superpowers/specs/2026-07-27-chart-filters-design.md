@@ -104,6 +104,25 @@ Column type comes from `SchemaProvider` / discovered `ColumnSchema.type`. If the
 
 Drafts may contain empty groups while the user is editing, but save/preview validation must reject any empty group anywhere in the tree. A rule is valid only when it has a column, an allowed operator, and a value unless the operator is null-check only.
 
+Validation model:
+
+```kotlin
+sealed interface FilterTreeValidationState {
+    data object Valid : FilterTreeValidationState
+    data class Invalid(val errors: List<FilterTreeValidationError>) : FilterTreeValidationState
+}
+
+sealed interface FilterTreeValidationError {
+    data class EmptyGroup(val path: String) : FilterTreeValidationError
+    data class MissingColumn(val path: String) : FilterTreeValidationError
+    data class MissingValue(val path: String) : FilterTreeValidationError
+    data class UnsupportedOperator(val path: String, val operator: FilterOperator) : FilterTreeValidationError
+    data class StaleColumn(val path: String, val column: String) : FilterTreeValidationError
+}
+```
+
+`ChartCreatorViewModel` exposes a validation state and disables save/preview unless it is `Valid`. The UI shows inline errors next to the affected group or rule. An unfiltered chart is still represented by `filterExpression = null` and counts as valid.
+
 Canonical value rules:
 
 - **Text rules:** store the raw text exactly as entered.
@@ -126,6 +145,15 @@ Rules are rendered as parameterized comparisons, and groups are wrapped in paren
 
 - chart preview / saved chart queries
 - drilldown record queries
+
+### SQL comparison mapping
+
+| Column type | Allowed operators | Bound value behavior |
+|-------------|-------------------|----------------------|
+| Text / unknown | `=`, `!=`, `LIKE`, `NOT LIKE`, `IS NULL`, `IS NOT NULL` | Bind the canonical text string unchanged; escape `LIKE` wildcards before binding. |
+| Number | `=`, `!=`, `>`, `>=`, `<`, `<=`, `IS NULL`, `IS NOT NULL` | Validate/canonicalize in the UI as a decimal string, then bind the canonical numeric string unchanged. |
+| Date | `=`, `!=`, `>`, `>=`, `<`, `<=`, `IS NULL`, `IS NOT NULL` | Validate/canonicalize in the UI as a round-trippable date string, then bind the canonical string unchanged. |
+| Boolean | `=`, `!=`, `IS NULL`, `IS NOT NULL` | Convert to canonical `1` / `0` before binding. |
 
 ---
 
