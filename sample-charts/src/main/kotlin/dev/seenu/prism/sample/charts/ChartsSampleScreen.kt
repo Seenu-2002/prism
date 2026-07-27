@@ -96,6 +96,16 @@ fun ChartsSampleScreen() {
             DataPoint("Jul", 1500.0),
         )
     )
+    val niceTicksDemoData = ChartData(
+        label = "Nice Ticks Demo",
+        dataPoints = listOf(
+            DataPoint("P1", 11140.0),
+            DataPoint("P2", 8450.0),
+            DataPoint("P3", 10220.0),
+            DataPoint("P4", 9340.0),
+            DataPoint("P5", 12010.0),
+        )
+    )
 
     val singlePointData = ChartData(
         label = "Single Point",
@@ -153,6 +163,23 @@ fun ChartsSampleScreen() {
         ChartSection(title = "Bar Chart — Standard") {
             PrismBarChart(
                 data = standardData,
+                theme = defaultTheme,
+                onDataPointClick = { selectedPoint = it }
+            )
+        }
+
+        // Nice tick demonstration for high/irregular values.
+        ChartSection(title = "Line Chart — Nice Ticks Demo") {
+            PrismLineChart(
+                data = niceTicksDemoData,
+                theme = defaultTheme,
+                onDataPointClick = { selectedPoint = it }
+            )
+        }
+
+        ChartSection(title = "Bar Chart — Nice Ticks Demo") {
+            PrismBarChart(
+                data = niceTicksDemoData,
                 theme = defaultTheme,
                 onDataPointClick = { selectedPoint = it }
             )
