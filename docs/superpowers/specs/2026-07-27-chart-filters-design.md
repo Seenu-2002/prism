@@ -65,7 +65,7 @@ data class FilterGroup(
 
 `ChartConfig`, `ChartQuery`, and `RecordQuery` get an optional `filterExpression: FilterExpression? = null`.
 
-The existing flat `filters: List<Filter>` shape stays available during migration and is treated as a legacy `AND`-only bridge. New saves write `filterExpression`; old configs that only have flat filters still deserialize and behave as a single `AND` group. If both shapes are present, `filterExpression` wins and `filters` is ignored.
+The existing flat `filters: List<Filter>` shape stays available during migration and is treated as a legacy `AND`-only bridge. New saves write `filterExpression`; old configs that only have flat filters still deserialize and behave as a single `AND` group. If both shapes are present, `filterExpression` wins and `filters` is ignored. `ChartQuery.fromConfig(...)` and `RecordQuery` construction always normalize to one canonical expression tree before SQL translation, so no saved chart loses data during round-tripping.
 
 ### `:ui`
 
@@ -82,6 +82,7 @@ The editor supports:
 - deleting rules and groups
 
 The creator ViewModel owns a draft filter tree so preview and save always use the same configuration the user sees.
+An unfiltered chart is represented by `filterExpression = null`. The UI may temporarily hold an empty root group while editing, but deleting the last rule or group must collapse the draft back to `null` instead of saving an empty tree.
 
 ### Allowed operators by column type
 
@@ -93,6 +94,14 @@ The creator ViewModel owns a draft filter tree so preview and save always use th
 Column type comes from `SchemaProvider` / discovered `ColumnSchema.type`. If the type is unknown or `AUTO`, the UI falls back to the text-safe operator set plus null checks.
 
 Drafts may contain empty groups while the user is editing, but save/preview validation must reject any empty group anywhere in the tree. A rule is valid only when it has a column, an allowed operator, and a value unless the operator is null-check only.
+
+Canonical value rules:
+
+- **Text rules:** store the raw text exactly as entered.
+- **Number rules:** store the numeric string as entered; SQL compares through bound parameters, and display surfaces may format the value separately.
+- **Date rules:** store the raw date string as entered; the UI must only allow values that it can format back consistently from schema-aware input.
+- **Boolean rules:** store `true` / `false` strings.
+- **CONTAINS / NOT_CONTAINS:** the backend escapes `%`, `_`, and `\` before binding the `LIKE` parameter and uses `ESCAPE '\\'`.
 
 ### `:db-room`
 
