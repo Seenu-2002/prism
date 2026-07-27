@@ -69,6 +69,12 @@ The existing flat `filters: List<Filter>` shape stays available during migration
 
 Canonicalization lives in `:core` as a helper on `ChartConfig` (for example, `canonicalFilterExpression()`), which returns `filterExpression ?: legacyAndGroup(filters)` and is the single normalization path used by both `:ui` preview/save and `:db-room` query translation. Legacy configs are not rewritten automatically on load; they are only persisted back in canonical tree form when the user saves the chart again.
 
+Save/load compatibility rules:
+
+- **Load:** if `filterExpression` is present, it is authoritative. Otherwise, legacy `filters` are wrapped in a single `AND` group.
+- **Save:** new charts always persist `filterExpression`. If the expression is a flat `AND` group of rules, Prism also mirrors it into the legacy `filters` field so older readers can still understand simple configs.
+- **Round-trip:** loading a legacy config and saving it again may rewrite it into canonical tree form, but the logical filter behavior must remain identical.
+
 ### `:ui`
 
 Add a `FilterBuilderSection` to `PrismChartCreatorScreen`.
@@ -118,10 +124,12 @@ sealed interface FilterTreeValidationError {
     data class MissingValue(val path: String) : FilterTreeValidationError
     data class UnsupportedOperator(val path: String, val operator: FilterOperator) : FilterTreeValidationError
     data class StaleColumn(val path: String, val column: String) : FilterTreeValidationError
+    data class InvalidValue(val path: String, val reason: String) : FilterTreeValidationError
 }
 ```
 
 `ChartCreatorViewModel` exposes a validation state and disables save/preview unless it is `Valid`. The UI shows inline errors next to the affected group or rule. An unfiltered chart is still represented by `filterExpression = null` and counts as valid.
+Validation paths are ephemeral, zero-based address strings such as `root/0/1` (group 0, then child 1). They are regenerated on each validation pass and are only used for UI error targeting, not persisted state.
 
 Canonical value rules:
 
@@ -130,6 +138,7 @@ Canonical value rules:
 - **Date rules:** store the raw date string produced by the date input helper, not a localized display string. The UI must only allow values it can round-trip consistently from schema-aware input.
 - **Boolean rules:** store `true` / `false` strings.
 - **CONTAINS / NOT_CONTAINS:** the backend escapes `%`, `_`, and `\` before binding the `LIKE` parameter and uses `ESCAPE '\\'`.
+- **Type coercion failures:** if a rule value cannot be canonicalized for its selected type (for example, `abc` in a number field or an unparsable date string), the editor marks the rule `InvalidValue` and blocks save/preview. If such a value reaches the backend from a persisted config, query execution returns `PrismResult.Error`.
 
 ### Stale schema behavior
 
