@@ -144,7 +144,7 @@ fun PrismChartDetailScreen(
 
     val onPointClick: (DataPoint) -> Unit = { point ->
         Prism.logger.debug(TAG, "Data point selected: label='${point.label}' value=${point.value}")
-        selectedPoint = point
+        selectedPoint = if (selectedPoint == point) null else point
     }
 
     val drilldownDisplayValueFormatter = config?.let {
@@ -214,11 +214,6 @@ fun PrismChartDetailScreen(
                                 .fillMaxWidth()
                                 .weight(1f)
                         ) {
-                            val chartValueFormatter = ChartDisplayValueFormatterProvider.buildChartValueFormatter(
-                                schemas = schemas,
-                                tableName = currentConfig.tableName
-                            )
-
                             when (currentConfig.chartType) {
                                 ChartType.LINE -> currentData?.let {
                                     PrismLineChart(
@@ -226,7 +221,7 @@ fun PrismChartDetailScreen(
                                         theme = chartTheme,
                                         selectedDataPoint = selectedPoint,
                                         onDataPointClick = onPointClick,
-                                        valueFormatter = chartValueFormatter
+                                        valueFormatter = drilldownDisplayValueFormatter
                                     )
                                 }
 
@@ -236,7 +231,7 @@ fun PrismChartDetailScreen(
                                         theme = chartTheme,
                                         selectedDataPoint = selectedPoint,
                                         onDataPointClick = onPointClick,
-                                        valueFormatter = chartValueFormatter
+                                        valueFormatter = drilldownDisplayValueFormatter
                                     )
                                 }
 
@@ -246,7 +241,7 @@ fun PrismChartDetailScreen(
                                         theme = chartTheme,
                                         selectedDataPoint = selectedPoint,
                                         onDataPointClick = onPointClick,
-                                        valueFormatter = chartValueFormatter
+                                        valueFormatter = drilldownDisplayValueFormatter
                                     )
                                 }
 
@@ -291,14 +286,17 @@ fun PrismChartDetailScreen(
                         if (currentConfig.chartType != ChartType.TABLE) {
                             drilldownCriteria?.let { criteria ->
                                 val point = selectedPoint ?: return@let
+                                val formattedXValue = criteria.displayValue ?: point.label
+                                val formattedYValue = drilldownDisplayValueFormatter
+                                    ?.invoke(point.value.toString()) ?: point.value.toString()
                                 Card(modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.padding(16.dp)) {
                                         Text(
-                                            text = "Selected: ${point.label}",
+                                            text = "${criteria.xAxisColumnLabel}: $formattedXValue",
                                             style = MaterialTheme.typography.titleMedium
                                         )
                                         Text(
-                                            text = "Value: ${point.value}",
+                                            text = "Value: $formattedYValue",
                                             style = MaterialTheme.typography.bodyLarge
                                         )
                                         point.metadata.forEach { (key, value) ->
@@ -313,7 +311,7 @@ fun PrismChartDetailScreen(
                                                 onShowDrilldown(chartId, criteria.xAxisValue, criteria.isXAxisNull)
                                             }
                                         ) {
-                                            Text(text = "Show drilldown (${criteria.summaryText})")
+                                            Text(text = "Show drilldown")
                                         }
                                     }
                                 }
