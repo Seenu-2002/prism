@@ -65,6 +65,8 @@ data class FilterGroup(
 
 `ChartConfig`, `ChartQuery`, and `RecordQuery` get an optional `filterExpression: FilterExpression? = null`.
 
+This is a type evolution, not a rename: the existing `dev.seenu.prism.core.query.Filter` remains the leaf rule type and simply participates in the recursive tree via `FilterExpression`.
+
 The existing flat `filters: List<Filter>` shape stays available during migration and is treated as a legacy `AND`-only bridge. New saves write `filterExpression`; old configs that only have flat filters still deserialize and behave as a single `AND` group. If both shapes are present, `filterExpression` wins and `filters` is ignored.
 
 Canonicalization lives in `:core` as a helper on `ChartConfig` (for example, `canonicalFilterExpression()`), which returns `filterExpression ?: legacyAndGroup(filters)` and is the single normalization path used by both `:ui` preview/save and `:db-room` query translation. Legacy configs are not rewritten automatically on load; they are only persisted back in canonical tree form when the user saves the chart again.
@@ -74,6 +76,43 @@ Save/load compatibility rules:
 - **Load:** if `filterExpression` is present, it is authoritative. Otherwise, legacy `filters` are wrapped in a single `AND` group.
 - **Save:** new charts always persist `filterExpression`. If the expression is a flat `AND` group of rules, Prism also mirrors it into the legacy `filters` field so older readers can still understand simple configs.
 - **Round-trip:** loading a legacy config and saving it again may rewrite it into canonical tree form, but the logical filter behavior must remain identical.
+
+Concrete JSON examples:
+
+```json
+// Legacy flat config
+{
+  "filters": [
+    { "column": "category", "operator": "EQUALS", "value": "Food" }
+  ]
+}
+
+// New canonical config
+{
+  "filterExpression": {
+    "type": "group",
+    "operator": "AND",
+    "children": [
+      { "type": "rule", "column": "category", "operator": "EQUALS", "value": "Food" }
+    ]
+  }
+}
+
+// Mixed config during migration: filterExpression wins
+{
+  "filters": [
+    { "column": "category", "operator": "EQUALS", "value": "Food" }
+  ],
+  "filterExpression": {
+    "type": "group",
+    "operator": "OR",
+    "children": [
+      { "type": "rule", "column": "category", "operator": "EQUALS", "value": "Food" },
+      { "type": "rule", "column": "category", "operator": "EQUALS", "value": "Travel" }
+    ]
+  }
+}
+```
 
 ### `:ui`
 
