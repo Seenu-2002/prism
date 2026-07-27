@@ -44,11 +44,14 @@ Introduce a recursive filter model that can represent both rules and groups.
 
 ```kotlin
 @Serializable
-data class FilterRule(
+sealed interface FilterExpression
+
+@Serializable
+data class Filter(
     val column: String,
     val operator: FilterOperator,
     val value: String
-)
+): FilterExpression
 
 @Serializable
 enum class FilterGroupOperator { AND, OR }
@@ -58,18 +61,11 @@ data class FilterGroup(
     val operator: FilterGroupOperator = FilterGroupOperator.AND,
     val children: List<FilterExpression> = emptyList()
 )
-
-@Serializable
-sealed interface FilterExpression
-
-@Serializable
-data class FilterRuleExpression(val rule: FilterRule) : FilterExpression
-
-@Serializable
-data class FilterGroupExpression(val group: FilterGroup) : FilterExpression
 ```
 
-`ChartConfig` gets a saved root filter expression, with the current flat `filters` path treated as a legacy compatibility path for simple `AND` cases. The new editor writes the recursive expression tree, and backend query builders use that tree when present.
+`ChartConfig`, `ChartQuery`, and `RecordQuery` get an optional `filterExpression: FilterExpression? = null`.
+
+The existing flat `filters: List<Filter>` shape stays available during migration and is treated as a legacy `AND`-only bridge. New saves write `filterExpression`; old configs that only have flat filters still deserialize and behave as a single `AND` group.
 
 ### `:ui`
 
@@ -86,6 +82,15 @@ The editor supports:
 - deleting rules and groups
 
 The creator ViewModel owns a draft filter tree so preview and save always use the same configuration the user sees.
+
+### Allowed operators by column type
+
+- **Text:** `EQUALS`, `NOT_EQUALS`, `CONTAINS`, `NOT_CONTAINS`, `IS_NULL`, `IS_NOT_NULL`
+- **Number:** `EQUALS`, `NOT_EQUALS`, `GREATER_THAN`, `GREATER_THAN_OR_EQUAL`, `LESS_THAN`, `LESS_THAN_OR_EQUAL`, `IS_NULL`, `IS_NOT_NULL`
+- **Date:** `EQUALS`, `NOT_EQUALS`, `GREATER_THAN`, `GREATER_THAN_OR_EQUAL`, `LESS_THAN`, `LESS_THAN_OR_EQUAL`, `IS_NULL`, `IS_NOT_NULL`
+- **Boolean:** `EQUALS`, `NOT_EQUALS`, `IS_NULL`, `IS_NOT_NULL`
+
+Drafts may contain empty groups while the user is editing, but save/preview validation must reject a root group that has no children or a rule with a missing column/operator/value (except null operators, which do not require a value).
 
 ### `:db-room`
 
@@ -112,7 +117,7 @@ Rules are rendered as parameterized comparisons, and groups are wrapped in paren
 
 - Existing charts with flat `filters` remain valid.
 - A flat filter list is treated as a single `AND` group.
-- New nested filters are saved in the recursive model.
+- New nested filters are saved in `filterExpression`.
 - Drilldown adds its own selection filter as an outer `AND` so saved chart filters are preserved.
 
 ---
@@ -131,11 +136,3 @@ Rules are rendered as parameterized comparisons, and groups are wrapped in paren
 - `:ui`: ViewModel tests for add/remove rule and group behavior; screen tests for the filter builder.
 - `:db-room`: SQL builder tests for nested `AND` / `OR` precedence, parameter order, and compatibility with flat filters.
 - End-to-end sample coverage for a chart filtered by category and a grouped numeric rule.
-
----
-
-## Open Questions
-
-- Should the first release support only the existing operator set, or add `BETWEEN` for numbers/dates?
-- Should empty groups be allowed in drafts, or blocked immediately?
-
