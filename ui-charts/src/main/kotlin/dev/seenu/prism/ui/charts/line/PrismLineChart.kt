@@ -32,6 +32,7 @@ import dev.seenu.prism.ui.charts.common.ChartScrubOverlay
 import dev.seenu.prism.ui.charts.common.EmptyChart
 import dev.seenu.prism.ui.charts.common.LegendEntry
 import dev.seenu.prism.ui.charts.common.ScrubTarget
+import dev.seenu.prism.ui.charts.common.computeNiceTicks
 import dev.seenu.prism.ui.charts.common.findNearestByX
 import dev.seenu.prism.ui.charts.common.formatAxisValue
 import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
@@ -95,6 +96,9 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  *                            [ChartTheme.legendDisabledAlpha]. Hoisted — the parent manages state.
  * @param onLegendItemClick   Callback fired when the user taps a [PrismChartLegend] item.
  *                            Receives the series name. `null` disables legend tap detection.
+ * @param valueFormatter      Optional callback to format axis label and tooltip values. When provided,
+ *                            it is applied to numeric display values. If not provided or throws,
+ *                            defaults are used.
  */
 @Composable
 fun PrismLineChart(
@@ -104,7 +108,8 @@ fun PrismLineChart(
     selectedDataPoint: DataPoint? = null,
     onDataPointClick: ((DataPoint) -> Unit)? = null,
     hiddenSeries: Set<String> = emptySet(),
-    onLegendItemClick: ((String) -> Unit)? = null
+    onLegendItemClick: ((String) -> Unit)? = null,
+    valueFormatter: ((String) -> String)? = null
 ) {
     if (data.dataPoints.isEmpty() && data.series.all { it.dataPoints.isEmpty() }) {
         EmptyChart(modifier = modifier, theme = theme)
@@ -168,9 +173,15 @@ fun PrismLineChart(
     // Column/Row legend wrapper (or the plain Box when showLegend = false).
     val plot: @Composable () -> Unit = {
         if (scrollable) {
-            val minValue = data.dataPoints.minOf { it.value }
-            val maxValue = data.dataPoints.maxOf { it.value }
-                .let { if (it == minValue) minValue + 1.0 else it }
+            val allValues = if (data.series.isNotEmpty()) {
+                data.series.flatMap { s -> s.dataPoints.map { it.value } }
+            } else {
+                data.dataPoints.map { it.value }
+            }
+            val minValue = allValues.min()
+            val maxValue = allValues.max().let { if (it == minValue) minValue + 1.0 else it }
+
+            val niceScale = computeNiceTicks(maxValue, plotTheme.yAxisTickCount)
 
             // zoomFactor is clamped to [1, 8]: can zoom in up to 8×, but never shrink below minPointSpacing.
             var zoomFactor by remember { mutableStateOf(1f) }
@@ -195,10 +206,13 @@ fun PrismLineChart(
 
             val effectiveSpacingPx = minPointSpacingPx * zoomFactor
 
-            // Y-axis panel width — mirrors computeCartesianChartBounds left inset
+            // Y-axis panel width — mirrors computeCartesianChartBounds left inset.
+            // Measure all tick labels to find the widest, so the panel never clips a label.
             val yAxisWidthDp: Dp = with(density) {
-                val sample = textMeasurer.measure(formatAxisValue(maxValue), plotTheme.axisLabelStyle)
-                (plotTheme.chartPadding.toPx() + sample.size.width + plotTheme.axisLabelGap.toPx()).toDp()
+                val widestLabelWidth = niceScale.ticks.maxOf { tick ->
+                    textMeasurer.measure(formatAxisValue(tick), plotTheme.axisLabelStyle).size.width
+                }
+                (plotTheme.chartPadding.toPx() + widestLabelWidth + plotTheme.axisLabelGap.toPx()).toDp()
             }
 
             // Minimum scrollable content width: padding + (n-1) spacings + padding
@@ -221,10 +235,12 @@ fun PrismLineChart(
                         .fillMaxHeight()
                 ) {
                     drawYAxisPanel(
+                        ticks = niceScale.ticks,
+                        niceMax = niceScale.niceMax,
                         minValue = minValue,
-                        maxValue = maxValue,
                         theme = plotTheme,
-                        textMeasurer = textMeasurer
+                        textMeasurer = textMeasurer,
+                        valueFormatter = valueFormatter
                     )
                 }
 
@@ -259,13 +275,15 @@ fun PrismLineChart(
                                     pointPositions = pointPositions,
                                     hiddenSeries = hiddenSeries,
                                     scrubAnchorX = scrubbed?.anchor?.x,
-                                    skipYAxis = true
+                                    skipYAxis = true,
+                                    valueFormatter = valueFormatter
                                 )
                             }
                             ChartScrubOverlay(
                                 target = scrubbed,
                                 theme = theme,
-                                canvasWidthPx = with(density) { canvasWidth.toPx() }
+                                canvasWidthPx = with(density) { canvasWidth.toPx() },
+                                valueFormatter = valueFormatter
                             )
                         }
                     }
@@ -288,13 +306,15 @@ fun PrismLineChart(
                         selectedDataPoint = selectedDataPoint,
                         pointPositions = pointPositions,
                         hiddenSeries = hiddenSeries,
-                        scrubAnchorX = scrubbed?.anchor?.x
+                        scrubAnchorX = scrubbed?.anchor?.x,
+                        valueFormatter = valueFormatter
                     )
                 }
                 ChartScrubOverlay(
                     target = scrubbed,
                     theme = theme,
-                    canvasWidthPx = canvasWidthPx
+                    canvasWidthPx = canvasWidthPx,
+                    valueFormatter = valueFormatter
                 )
             }
         }

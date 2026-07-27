@@ -37,6 +37,7 @@ import dev.seenu.prism.ui.charts.bar.BarChartRenderer.drawYAxisPanel
 import dev.seenu.prism.ui.charts.common.ChartScrubOverlay
 import dev.seenu.prism.ui.charts.common.EmptyChart
 import dev.seenu.prism.ui.charts.common.ScrubTarget
+import dev.seenu.prism.ui.charts.common.computeNiceTicks
 import dev.seenu.prism.ui.charts.common.findNearestByX
 import dev.seenu.prism.ui.charts.common.formatAxisValue
 import dev.seenu.prism.ui.charts.common.rememberChartAnimationProgress
@@ -92,6 +93,9 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  *                            [ChartTheme.legendDisabledAlpha]. Hoisted — the parent manages state.
  * @param onLegendItemClick   Callback fired when the user taps a [PrismChartLegend] item.
  *                            Receives the series name. `null` disables legend tap detection.
+ * @param valueFormatter      Optional callback to format axis label and tooltip values. When provided,
+ *                            it is applied to numeric display values. If not provided or throws,
+ *                            defaults are used.
  */
 @Composable
 fun PrismBarChart(
@@ -101,7 +105,8 @@ fun PrismBarChart(
     selectedDataPoint: DataPoint? = null,
     onDataPointClick: ((DataPoint) -> Unit)? = null,
     hiddenSeries: Set<String> = emptySet(),
-    onLegendItemClick: ((String) -> Unit)? = null
+    onLegendItemClick: ((String) -> Unit)? = null,
+    valueFormatter: ((String) -> String)? = null
 ) {
     if (data.dataPoints.isEmpty() && data.series.all { it.dataPoints.isEmpty() }) {
         EmptyChart(modifier = modifier, theme = theme)
@@ -201,6 +206,8 @@ fun PrismBarChart(
                     (0 until categoryCount).maxOf { i -> visibleSeries.sumOf { r -> r.dataPoints.getOrNull(i)?.value ?: 0.0 } }
             }.let { if (it <= 0.0) 1.0 else it }
 
+            val niceScale = computeNiceTicks(maxValue, plotTheme.yAxisTickCount)
+
             // zoomFactor is clamped to [1, 8]: can zoom in up to 8×, but never shrink below minBarWidth.
             var zoomFactor by remember { mutableStateOf(1f) }
 
@@ -231,8 +238,10 @@ fun PrismBarChart(
 
             // Y-axis panel width — mirrors computeCartesianChartBounds left inset
             val yAxisWidthDp: Dp = with(density) {
-                val sample = textMeasurer.measure(formatAxisValue(maxValue), plotTheme.axisLabelStyle)
-                (plotTheme.chartPadding.toPx() + sample.size.width + plotTheme.axisLabelGap.toPx()).toDp()
+                val widestLabelWidth = niceScale.ticks.maxOf { tick ->
+                    textMeasurer.measure(formatAxisValue(tick), plotTheme.axisLabelStyle).size.width
+                }
+                (plotTheme.chartPadding.toPx() + widestLabelWidth + plotTheme.axisLabelGap.toPx()).toDp()
             }
 
             val barSpacingPx = with(density) { BarChartDefaults.DEFAULT_BAR_SPACING_DP.dp.toPx() }
@@ -252,10 +261,10 @@ fun PrismBarChart(
                         .fillMaxHeight()
                 ) {
                     drawYAxisPanel(
-                        minValue = 0.0,
-                        maxValue = maxValue,
+                        niceScale = niceScale,
                         theme = plotTheme,
-                        textMeasurer = textMeasurer
+                        textMeasurer = textMeasurer,
+                        valueFormatter = valueFormatter
                     )
                 }
 
@@ -303,13 +312,15 @@ fun PrismBarChart(
                                     selectedDataPoint = selectedDataPoint,
                                     hiddenSeries = hiddenSeries,
                                     scrubAnchorX = scrubbed?.anchor?.x,
-                                    skipYAxis = true
+                                    skipYAxis = true,
+                                    valueFormatter = valueFormatter
                                 )
                             }
                             ChartScrubOverlay(
                                 target = scrubbed,
                                 theme = theme,
-                                canvasWidthPx = with(density) { canvasWidth.toPx() }
+                                canvasWidthPx = with(density) { canvasWidth.toPx() },
+                                valueFormatter = valueFormatter
                             )
                         }
                     }
@@ -335,13 +346,15 @@ fun PrismBarChart(
                         animationProgress = animationProgress,
                         selectedDataPoint = selectedDataPoint,
                         hiddenSeries = hiddenSeries,
-                        scrubAnchorX = scrubbed?.anchor?.x
+                        scrubAnchorX = scrubbed?.anchor?.x,
+                        valueFormatter = valueFormatter
                     )
                 }
                 ChartScrubOverlay(
                     target = scrubbed,
                     theme = theme,
-                    canvasWidthPx = canvasWidthPx
+                    canvasWidthPx = canvasWidthPx,
+                    valueFormatter = valueFormatter
                 )
             }
         }

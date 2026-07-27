@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.seenu.prism.core.Prism
+import dev.seenu.prism.core.resolveColumnLabel
 import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.ChartType
@@ -43,6 +44,8 @@ import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.formatting.ChartDisplayValueFormatterProvider
+import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
 import dev.seenu.prism.ui.table.toTableRecordQuery
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 
@@ -67,6 +70,18 @@ fun PrismDashboardScreen(
     viewModel: DashboardViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var schemas by remember { mutableStateOf(emptyList<dev.seenu.prism.core.model.TableSchema>()) }
+
+    LaunchedEffect(Unit) {
+        when (val result = Prism.schemaProvider.discoverSchema()) {
+            is PrismResult.Success -> {
+                schemas = result.data
+            }
+            is PrismResult.Error -> {
+                Prism.logger.warn("PrismDashboardScreen", "Failed to discover schemas: ${result.exception.message}")
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier,
@@ -123,6 +138,7 @@ fun PrismDashboardScreen(
                         ChartCard(
                             config = config,
                             chartData = uiState.chartDataMap[config.id],
+                            schemas = schemas,
                             onClick = { onChartClick(config.id) }
                         )
                     }
@@ -136,6 +152,7 @@ fun PrismDashboardScreen(
 private fun ChartCard(
     config: ChartConfig,
     chartData: ChartData?,
+    schemas: List<dev.seenu.prism.core.model.TableSchema>,
     onClick: () -> Unit
 ) {
     val chartTheme = LocalPrismChartTheme.current
@@ -209,7 +226,18 @@ private fun ChartCard(
                             PrismTableChart(
                                 page = it,
                                 modifier = Modifier.fillMaxSize(),
-                                theme = chartTheme
+                                theme = chartTheme,
+                                columnLabel = { columnName ->
+                                    Prism.resolveColumnLabel(config.tableName, columnName)
+                                },
+                                cellValue = { column, rawValue ->
+                                    UiDisplayValueResolver.resolveDisplayValue(
+                                        schemas = schemas,
+                                        tableName = config.tableName,
+                                        columnName = column,
+                                        rawValue = rawValue
+                                    )
+                                }
                             )
                         }
 
@@ -233,10 +261,27 @@ private fun ChartCard(
                         .fillMaxWidth()
                         .aspectRatio(16f / 9f)
                 ) {
+                    val chartValueFormatter = ChartDisplayValueFormatterProvider.buildChartValueFormatter(
+                        schemas = schemas,
+                        tableName = config.tableName
+                    )
+
                     when (config.chartType) {
-                        ChartType.LINE -> PrismLineChart(data = chartData, theme = chartTheme)
-                        ChartType.BAR -> PrismBarChart(data = chartData, theme = chartTheme)
-                        ChartType.PIE -> PrismPieChart(data = chartData, theme = chartTheme)
+                        ChartType.LINE -> PrismLineChart(
+                            data = chartData,
+                            theme = chartTheme,
+                            valueFormatter = chartValueFormatter
+                        )
+                        ChartType.BAR -> PrismBarChart(
+                            data = chartData,
+                            theme = chartTheme,
+                            valueFormatter = chartValueFormatter
+                        )
+                        ChartType.PIE -> PrismPieChart(
+                            data = chartData,
+                            theme = chartTheme,
+                            valueFormatter = chartValueFormatter
+                        )
                         ChartType.TABLE -> Unit
                     }
                 }

@@ -47,7 +47,8 @@ internal object PieChartRenderer {
         animationProgress: Float,
         selectedDataPoint: DataPoint?,
         sliceAngles: List<Float>,
-        hiddenSeries: Set<String> = emptySet()
+        hiddenSeries: Set<String> = emptySet(),
+        valueFormatter: ((String) -> String)? = null
     ) {
         val points = data.dataPoints
         if (points.isEmpty() || sliceAngles.size != points.size) return
@@ -160,7 +161,8 @@ internal object PieChartRenderer {
                             anchorX = centerX + offsetX,
                             anchorY = centerY + offsetY - radius * 0.3f,
                             theme = theme,
-                            textMeasurer = textMeasurer
+                            textMeasurer = textMeasurer,
+                            valueFormatter = valueFormatter
                         )
                     }
                     break

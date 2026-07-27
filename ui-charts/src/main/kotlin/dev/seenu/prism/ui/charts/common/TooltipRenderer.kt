@@ -17,13 +17,16 @@ import dev.seenu.prism.ui.charts.contract.ChartTheme
  *
  * The tooltip is clipped to the canvas bounds so it never overflows.
  *
- * @param label     Category / series name shown in small text on the first row.
- * @param value     Formatted numeric value shown in bold on the second row.
- * @param anchorX   Horizontal center of the element being annotated (pixels).
- * @param anchorY   Top edge of the element being annotated (pixels). The tooltip
- *                  is placed above this y-coordinate.
- * @param theme     The chart theme supplying tooltip colors and corner radius.
- * @param textMeasurer Text measurer from `rememberTextMeasurer()`.
+ * @param label           Category / series name shown in small text on the first row.
+ * @param value           Formatted numeric value shown in bold on the second row.
+ * @param anchorX         Horizontal center of the element being annotated (pixels).
+ * @param anchorY         Top edge of the element being annotated (pixels). The tooltip
+ *                        is placed above this y-coordinate.
+ * @param theme           The chart theme supplying tooltip colors and corner radius.
+ * @param textMeasurer    Text measurer from `rememberTextMeasurer()`.
+ * @param valueFormatter  Optional callback to format the value text. If provided,
+ *                        it is applied to the value. If it throws or returns null, the
+ *                        original value is used.
  */
 internal fun DrawScope.drawSelectionTooltip(
     label: String,
@@ -31,18 +34,25 @@ internal fun DrawScope.drawSelectionTooltip(
     anchorX: Float,
     anchorY: Float,
     theme: ChartTheme,
-    textMeasurer: TextMeasurer
+    textMeasurer: TextMeasurer,
+    valueFormatter: ((String) -> String)? = null
 ) {
     val pad = 8.dp.toPx()
     val gap = 3.dp.toPx()
     val offset = 6.dp.toPx()
+
+    val formattedValue = try {
+        valueFormatter?.invoke(value) ?: value
+    } catch (e: Exception) {
+        value
+    }
 
     val lResult = textMeasurer.measure(
         label,
         TextStyle(fontSize = 10.sp, color = theme.tooltipTextColor)
     )
     val vResult = textMeasurer.measure(
-        value,
+        formattedValue,
         TextStyle(fontSize = 12.sp, color = theme.tooltipTextColor, fontWeight = FontWeight.SemiBold)
     )
 

@@ -32,10 +32,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.seenu.prism.core.Prism
+import dev.seenu.prism.core.resolveColumnLabel
 import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.RecordTablePage
 import dev.seenu.prism.core.result.PrismResult
 import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.formatting.ChartDisplayValueFormatterProvider
+import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 import kotlinx.coroutines.flow.first
 
@@ -63,6 +66,18 @@ fun PrismDrilldownRecordsScreen(
     var offset by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var schemas by remember { mutableStateOf(emptyList<dev.seenu.prism.core.model.TableSchema>()) }
+
+    LaunchedEffect(Unit) {
+        when (val schemaResult = Prism.schemaProvider.discoverSchema()) {
+            is PrismResult.Success -> {
+                schemas = schemaResult.data
+            }
+            is PrismResult.Error -> {
+                Prism.logger.warn(TAG, "Failed to discover schemas: ${schemaResult.exception.message}")
+            }
+        }
+    }
 
     LaunchedEffect(chartId, selectedXAxisValue, selectedXAxisIsNull) {
         isLoading = true
@@ -78,7 +93,16 @@ fun PrismDrilldownRecordsScreen(
         }
 
         chartConfig = foundConfig
-        criteria = DrilldownCriteria.fromXAxisValue(foundConfig, selectedXAxisValue, selectedXAxisIsNull)
+        val displayValueFormatter = ChartDisplayValueFormatterProvider.buildChartValueFormatter(
+            schemas = schemas,
+            tableName = foundConfig.tableName
+        )
+        criteria = DrilldownCriteria.fromXAxisValue(
+            chartConfig = foundConfig,
+            xAxisValue = selectedXAxisValue,
+            isXAxisNull = selectedXAxisIsNull,
+            displayValueFormatter = displayValueFormatter
+        )
         offset = 0
         errorMessage = null
     }
@@ -161,6 +185,7 @@ fun PrismDrilldownRecordsScreen(
                 DrilldownContentState.EMPTY_DATA,
                 DrilldownContentState.DATA -> {
                     val currentPage = page ?: return@Column
+                    val currentConfig = chartConfig ?: return@Column
                     if (contentState == DrilldownContentState.EMPTY_DATA) {
                         Box(
                             modifier = Modifier
@@ -180,7 +205,18 @@ fun PrismDrilldownRecordsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f),
-                            theme = chartTheme
+                            theme = chartTheme,
+                            columnLabel = { columnName ->
+                                Prism.resolveColumnLabel(currentConfig.tableName, columnName)
+                            },
+                            cellValue = { column, rawValue ->
+                                UiDisplayValueResolver.resolveDisplayValue(
+                                    schemas = schemas,
+                                    tableName = currentConfig.tableName,
+                                    columnName = column,
+                                    rawValue = rawValue
+                                )
+                            }
                         )
                     }
 
@@ -240,3 +276,5 @@ internal fun resolveDrilldownContentState(
     }
     return DrilldownContentState.DATA
 }
+
+private const val TAG = "PrismDrilldownRecordsScreen"

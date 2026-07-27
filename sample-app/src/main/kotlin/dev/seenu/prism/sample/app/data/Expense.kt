@@ -13,7 +13,7 @@ import dev.seenu.prism.core.annotations.PrismEntity
 @Entity(tableName = "expenses")
 data class Expense(
     @PrimaryKey(autoGenerate = true)
-    @PrismColumn(hidden = true)
+    @PrismColumn(displayName = "ID")
     val id: Long = 0,
 
     @PrismColumn(displayName = "Category")

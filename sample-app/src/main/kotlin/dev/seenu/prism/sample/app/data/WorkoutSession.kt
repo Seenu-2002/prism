@@ -13,7 +13,7 @@ import dev.seenu.prism.core.annotations.PrismEntity
 @Entity(tableName = "workout_sessions")
 data class WorkoutSession(
     @PrimaryKey(autoGenerate = true)
-    @PrismColumn(hidden = true)
+    @PrismColumn(displayName = "ID")
     val id: Long = 0,
 
     @PrismColumn(displayName = "Exercise Type")

@@ -96,6 +96,16 @@ fun ChartsSampleScreen() {
             DataPoint("Jul", 1500.0),
         )
     )
+    val niceTicksDemoData = ChartData(
+        label = "Nice Ticks Demo",
+        dataPoints = listOf(
+            DataPoint("P1", 11140.0),
+            DataPoint("P2", 8450.0),
+            DataPoint("P3", 10220.0),
+            DataPoint("P4", 9340.0),
+            DataPoint("P5", 12010.0),
+        )
+    )
 
     val singlePointData = ChartData(
         label = "Single Point",
@@ -109,13 +119,13 @@ fun ChartsSampleScreen() {
 
     val emptyData = ChartData(label = "Empty", dataPoints = emptyList())
     val recordsPage = RecordTablePage(
-        columns = listOf("Date", "Category", "Amount", "Status"),
+        columns = listOf("transaction_date", "category", "amount", "status"),
         rows = listOf(
-            mapOf("Date" to "2026-07-01", "Category" to "Rent", "Amount" to "1200", "Status" to "Paid"),
-            mapOf("Date" to "2026-07-04", "Category" to "Groceries", "Amount" to "148", "Status" to "Paid"),
-            mapOf("Date" to "2026-07-07", "Category" to "Internet", "Amount" to "60", "Status" to "Pending"),
-            mapOf("Date" to "2026-07-12", "Category" to "Fuel", "Amount" to "45", "Status" to "Paid"),
-            mapOf("Date" to "2026-07-20", "Category" to "Dining", "Amount" to null, "Status" to "Reconciled")
+            mapOf("transaction_date" to "2026-07-01", "category" to "Rent", "amount" to "1200", "status" to "Paid"),
+            mapOf("transaction_date" to "2026-07-04", "category" to "Groceries", "amount" to "148", "status" to "Paid"),
+            mapOf("transaction_date" to "2026-07-07", "category" to "Internet", "amount" to "60", "status" to "Pending"),
+            mapOf("transaction_date" to "2026-07-12", "category" to "Fuel", "amount" to "45", "status" to "Paid"),
+            mapOf("transaction_date" to "2026-07-20", "category" to "Dining", "amount" to null, "status" to "Reconciled")
         ),
         limit = 20,
         offset = 0,
@@ -158,6 +168,23 @@ fun ChartsSampleScreen() {
             )
         }
 
+        // Nice tick demonstration for high/irregular values.
+        ChartSection(title = "Line Chart — Nice Ticks Demo") {
+            PrismLineChart(
+                data = niceTicksDemoData,
+                theme = defaultTheme,
+                onDataPointClick = { selectedPoint = it }
+            )
+        }
+
+        ChartSection(title = "Bar Chart — Nice Ticks Demo") {
+            PrismBarChart(
+                data = niceTicksDemoData,
+                theme = defaultTheme,
+                onDataPointClick = { selectedPoint = it }
+            )
+        }
+
         // Pie Chart — Standard Data
         ChartSection(title = "Pie Chart — Standard") {
             PrismPieChart(
@@ -168,7 +195,13 @@ fun ChartsSampleScreen() {
         }
 
         ChartSection(title = "Table Chart — Raw Records") {
-            PrismTableChart(page = recordsPage, theme = defaultTheme)
+            PrismTableChart(
+                page = recordsPage,
+                theme = defaultTheme,
+                columnLabel = { columnName ->
+                    DemoTableLabelProvider.resolveLabel("transactions", columnName)
+                }
+            )
         }
 
         // Line Chart — Smooth (Bezier)

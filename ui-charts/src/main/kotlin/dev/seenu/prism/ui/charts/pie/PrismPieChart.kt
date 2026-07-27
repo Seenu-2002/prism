@@ -58,6 +58,9 @@ import kotlin.math.sqrt
  *                          [ChartTheme.legendDisabledAlpha]. Hoisted — the parent manages state.
  * @param onLegendItemClick Callback fired when the user taps a legend item. Receives the slice
  *                          label. `null` disables legend tap detection.
+ * @param valueFormatter    Optional callback to format axis label and tooltip values. When provided,
+ *                          it is applied to numeric display values. If not provided or throws,
+ *                          defaults are used.
  */
 @Composable
 fun PrismPieChart(
@@ -67,7 +70,8 @@ fun PrismPieChart(
     selectedDataPoint: DataPoint? = null,
     onDataPointClick: ((DataPoint) -> Unit)? = null,
     hiddenSeries: Set<String> = emptySet(),
-    onLegendItemClick: ((String) -> Unit)? = null
+    onLegendItemClick: ((String) -> Unit)? = null,
+    valueFormatter: ((String) -> String)? = null
 ) {
     val points = data.dataPoints
     val total = points.sumOf { it.value }
@@ -151,7 +155,8 @@ fun PrismPieChart(
                 animationProgress = animationProgress,
                 selectedDataPoint = selectedDataPoint,
                 sliceAngles = sliceAngles,
-                hiddenSeries = hiddenSeries
+                hiddenSeries = hiddenSeries,
+                valueFormatter = valueFormatter
             )
         }
     }

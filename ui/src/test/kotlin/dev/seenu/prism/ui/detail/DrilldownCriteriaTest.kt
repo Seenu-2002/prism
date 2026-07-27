@@ -42,6 +42,32 @@ class DrilldownCriteriaTest {
     }
 
     @Test
+    fun fromSelection_includes_resolved_label_in_xAxisColumnLabel() {
+        val config = ChartConfig(
+            id = "chart-1",
+            title = "Expenses",
+            chartType = ChartType.BAR,
+            tableName = "transactions",
+            xAxisColumn = "category",
+            yAxisColumn = "amount",
+            aggregation = Aggregation.SUM
+        )
+        val point = DataPoint(label = "Food", value = 320.0)
+
+        val columnLabel = { column: String ->
+            when (column) {
+                "category" -> "Category"
+                else -> column
+            }
+        }
+
+        val criteria = DrilldownCriteria.fromSelection(config, point, columnLabel)
+
+        assertEquals("Category", criteria.xAxisColumnLabel)
+        assertEquals("Category = Food", criteria.summaryText)
+    }
+
+    @Test
     fun toRecordQuery_preservesSortAndPaging_withDrilldownFilters() {
         val config = ChartConfig(
             id = "chart-2",
@@ -171,5 +197,90 @@ class DrilldownCriteriaTest {
             listOf(Filter("category", FilterOperator.IS_NULL, "")),
             criteria.filters
         )
+    }
+
+    @Test
+    fun fromXAxisValue_includes_resolved_label() {
+        val config = ChartConfig(
+            id = "chart-7",
+            title = "Expenses",
+            chartType = ChartType.BAR,
+            tableName = "transactions",
+            xAxisColumn = "user_id",
+            yAxisColumn = "amount",
+            aggregation = Aggregation.SUM
+        )
+
+        val columnLabel = { column: String ->
+            when (column) {
+                "user_id" -> "User ID"
+                else -> column
+            }
+        }
+
+        val criteria = DrilldownCriteria.fromXAxisValue(
+            config,
+            xAxisValue = "alice",
+            isXAxisNull = false,
+            columnLabel = columnLabel
+        )
+
+        assertEquals("User ID", criteria.xAxisColumnLabel)
+        assertEquals("User ID = alice", criteria.summaryText)
+    }
+
+    @Test
+    fun fromRow_includes_resolved_label() {
+        val config = ChartConfig(
+            id = "chart-8",
+            title = "User Activity",
+            chartType = ChartType.TABLE,
+            tableName = "users",
+            xAxisColumn = "user_id",
+            yAxisColumn = "name",
+            aggregation = Aggregation.COUNT
+        )
+
+        val row = mapOf("user_id" to "123", "name" to "Alice")
+
+        val columnLabel = { column: String ->
+            when (column) {
+                "user_id" -> "User ID"
+                else -> column
+            }
+        }
+
+        val criteria = DrilldownCriteria.fromRow(config, row, columnLabel)
+
+        assertEquals("User ID", criteria.xAxisColumnLabel)
+        assertEquals("User ID = 123", criteria.summaryText)
+    }
+
+    @Test
+    fun fromRow_handles_null_values_with_resolved_label() {
+        val config = ChartConfig(
+            id = "chart-9",
+            title = "User Activity",
+            chartType = ChartType.TABLE,
+            tableName = "users",
+            xAxisColumn = "status",
+            yAxisColumn = "name",
+            aggregation = Aggregation.COUNT
+        )
+
+        val row = mapOf("status" to null, "name" to "Bob")
+
+        val columnLabel = { column: String ->
+            when (column) {
+                "status" -> "Status"
+                else -> column
+            }
+        }
+
+        val criteria = DrilldownCriteria.fromRow(config, row, columnLabel)
+
+        assertEquals("Status", criteria.xAxisColumnLabel)
+        assertEquals(true, criteria.isXAxisNull)
+        assertEquals("Status is null", criteria.summaryText)
     }
 }

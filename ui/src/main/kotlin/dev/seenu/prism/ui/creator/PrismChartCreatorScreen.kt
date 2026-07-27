@@ -42,11 +42,14 @@ import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartType
 import dev.seenu.prism.core.model.RecordTablePage
 import dev.seenu.prism.core.query.Aggregation
+import dev.seenu.prism.core.resolveColumnLabel
 import dev.seenu.prism.core.result.PrismResult
 import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.formatting.ChartDisplayValueFormatterProvider
+import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
 import dev.seenu.prism.ui.table.previewTableRecordQuery
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 
@@ -74,6 +77,18 @@ fun PrismChartCreatorScreen(
     var tablePreviewPage by remember { mutableStateOf<RecordTablePage?>(null) }
     var tablePreviewErrorMessage by remember { mutableStateOf<String?>(null) }
     var isTablePreviewLoading by remember { mutableStateOf(false) }
+    var schemas by remember { mutableStateOf(emptyList<dev.seenu.prism.core.model.TableSchema>()) }
+
+    LaunchedEffect(Unit) {
+        when (val schemaResult = Prism.schemaProvider.discoverSchema()) {
+            is PrismResult.Success -> {
+                schemas = schemaResult.data
+            }
+            is PrismResult.Error -> {
+                Prism.logger.warn(TAG, "Failed to discover schemas: ${schemaResult.exception.message}")
+            }
+        }
+    }
 
     LaunchedEffect(
         uiState.chartType,
@@ -157,33 +172,17 @@ fun PrismChartCreatorScreen(
             }
 
             uiState.selectedTable?.let { table ->
-                Text("X-Axis Column", style = MaterialTheme.typography.titleSmall)
-                table.columns.forEach { column ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { viewModel.selectXColumn(column) }
-                    ) {
-                        Text(
-                            text = column.displayName,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                CreatorColumnPickerSection(
+                    tableName = table.tableName,
+                    columns = table.columns,
+                    selectedXColumn = uiState.selectedXColumn,
+                    selectedYColumn = uiState.selectedYColumn,
+                    onXColumnSelected = { col -> viewModel.selectXColumn(col) },
+                    onYColumnSelected = { col -> viewModel.selectYColumn(col) },
+                    columnLabel = { columnName ->
+                        Prism.resolveColumnLabel(table.tableName, columnName)
                     }
-                }
-
-                Text("Y-Axis Column", style = MaterialTheme.typography.titleSmall)
-                table.columns.forEach { column ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { viewModel.selectYColumn(column) }
-                    ) {
-                        Text(
-                            text = column.displayName,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
+                )
             }
 
             Text("Chart Type", style = MaterialTheme.typography.titleSmall)
@@ -257,12 +256,25 @@ fun PrismChartCreatorScreen(
                         }
 
                         tablePreviewPage != null -> {
-                            tablePreviewPage?.let {
-                                PrismTableChart(
-                                    page = it,
-                                    modifier = Modifier.fillMaxSize(),
-                                    theme = chartTheme
-                                )
+                            tablePreviewPage?.let { page ->
+                                uiState.selectedTable?.let { table ->
+                                    PrismTableChart(
+                                        page = page,
+                                        modifier = Modifier.fillMaxSize(),
+                                        theme = chartTheme,
+                                        columnLabel = { columnName ->
+                                            Prism.resolveColumnLabel(table.tableName, columnName)
+                                        },
+                                        cellValue = { column, rawValue ->
+                                            UiDisplayValueResolver.resolveDisplayValue(
+                                                schemas = schemas,
+                                                tableName = table.tableName,
+                                                columnName = column,
+                                                rawValue = rawValue
+                                            )
+                                        }
+                                    )
+                                }
                             }
                         }
 
@@ -290,10 +302,27 @@ fun PrismChartCreatorScreen(
                             .aspectRatio(16f / 9f)
                     ) {
                         Box(modifier = Modifier.padding(8.dp)) {
+                            val chartValueFormatter = ChartDisplayValueFormatterProvider.buildChartValueFormatter(
+                                schemas = schemas,
+                                tableName = uiState.selectedTable?.tableName ?: ""
+                            )
+
                             when (uiState.chartType) {
-                                ChartType.LINE -> PrismLineChart(data = data, theme = chartTheme)
-                                ChartType.BAR -> PrismBarChart(data = data, theme = chartTheme)
-                                ChartType.PIE -> PrismPieChart(data = data, theme = chartTheme)
+                                ChartType.LINE -> PrismLineChart(
+                                    data = data,
+                                    theme = chartTheme,
+                                    valueFormatter = chartValueFormatter
+                                )
+                                ChartType.BAR -> PrismBarChart(
+                                    data = data,
+                                    theme = chartTheme,
+                                    valueFormatter = chartValueFormatter
+                                )
+                                ChartType.PIE -> PrismPieChart(
+                                    data = data,
+                                    theme = chartTheme,
+                                    valueFormatter = chartValueFormatter
+                                )
                                 ChartType.TABLE -> Unit
                             }
                         }
@@ -311,3 +340,4 @@ fun PrismChartCreatorScreen(
 }
 
 private const val TABLE_PREVIEW_LIMIT = 20
+private const val TAG = "PrismChartCreatorScreen"

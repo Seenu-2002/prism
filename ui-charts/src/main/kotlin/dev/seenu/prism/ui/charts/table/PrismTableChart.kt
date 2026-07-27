@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+// widthIn removed — fixed-width cells via width() prevent header/cell drift on scroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -42,6 +42,13 @@ import dev.seenu.prism.ui.charts.theme.DefaultPrismChartTheme
  * @param modifier      Optional modifier for sizing and positioning.
  * @param theme         Visual theme used for text and colors.
  * @param minCellWidth  Minimum width of each table cell.
+ * @param columnLabel   Optional function to map column names for display in headers.
+ *                      Defaults to identity (no transformation). The mapping only
+ *                      affects header display; data rows always show raw column values.
+ * @param cellValue     Optional function to transform raw cell values for display.
+ *                      Receives (columnName, rawValue) and returns display text.
+ *                      Defaults to identity (no transformation). Null raw values bypass
+ *                      this function; the placeholder "—" is applied by the table UI.
  * @param selectedRow   The currently-selected row (must be referentially equal to the
  *                      map object returned via [onRowClick] to receive the highlight).
  * @param onRowClick    Optional callback invoked when the user taps a data row.
@@ -54,6 +61,8 @@ fun PrismTableChart(
     modifier: Modifier = Modifier,
     theme: ChartTheme = DefaultPrismChartTheme(),
     minCellWidth: Dp = 120.dp,
+    columnLabel: (String) -> String = { it },
+    cellValue: (columnName: String, rawValue: String?) -> String? = { _, value -> value },
     selectedRow: Map<String, String?>? = null,
     onRowClick: ((row: Map<String, String?>) -> Unit)? = null
 ) {
@@ -82,6 +91,7 @@ fun PrismTableChart(
                 columns = page.columns,
                 minCellWidth = minCellWidth,
                 theme = theme,
+                columnLabel = columnLabel,
                 horizontalScrollState = horizontalScrollState
             )
         }
@@ -114,7 +124,11 @@ fun PrismTableChart(
                 else -> theme.backgroundColor
             }
 
-            val values = page.columns.map { column -> row[column] ?: "—" }
+            val values = page.columns.map { column -> 
+                val rawValue = row[column]
+                val displayValue = cellValue(column, rawValue)
+                displayValue ?: "—"
+            }
             var rowModifier: Modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(horizontalScrollState)
@@ -136,7 +150,7 @@ fun PrismTableChart(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .widthIn(min = minCellWidth)
+                            .width(minCellWidth)
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     )
                 }
@@ -157,6 +171,7 @@ private fun TableHeaderRow(
     columns: List<String>,
     minCellWidth: Dp,
     theme: ChartTheme,
+    columnLabel: (String) -> String,
     horizontalScrollState: androidx.compose.foundation.ScrollState
 ) {
     val headerTextStyle = theme.titleStyle.merge(
@@ -176,12 +191,12 @@ private fun TableHeaderRow(
                 VerticalCellDivider(theme = theme)
             }
             BasicText(
-                text = column,
+                text = columnLabel(column),
                 style = headerTextStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .widthIn(min = minCellWidth)
+                    .width(minCellWidth)
                     .padding(horizontal = 12.dp, vertical = 12.dp)
             )
         }

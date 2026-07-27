@@ -12,6 +12,7 @@ import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.ui.charts.common.ChartBounds
 import dev.seenu.prism.ui.charts.common.computeCartesianChartBounds
+import dev.seenu.prism.ui.charts.common.computeNiceTicks
 import dev.seenu.prism.ui.charts.common.resolveRenderSeries
 import dev.seenu.prism.ui.charts.common.drawAxes
 import dev.seenu.prism.ui.charts.common.drawHorizontalGrid
@@ -67,7 +68,8 @@ internal object LineChartRenderer {
         pointPositions: MutableList<Pair<Offset, DataPoint>>,
         hiddenSeries: Set<String> = emptySet(),
         scrubAnchorX: Float? = null,
-        skipYAxis: Boolean = false
+       skipYAxis: Boolean = false,
+       valueFormatter: ((String) -> String)? = null
     ) {
         pointPositions.clear()
 
@@ -79,14 +81,16 @@ internal object LineChartRenderer {
         // This is distinct from genuinely empty data, which the composable routes to EmptyChart.
         if (visibleSeries.isEmpty()) {
             val fallbackMaxValue = 1.0
+            val fallbackMinValue = 0.0
             val boundsThemeAllHidden = if (skipYAxis) {
                 object : ChartTheme by theme { override val showYAxisLabels: Boolean get() = false }
             } else theme
+            val niceScale = computeNiceTicks(fallbackMaxValue, theme.yAxisTickCount)
             val bounds = computeCartesianChartBounds(
                 canvasSize = size,
                 theme = boundsThemeAllHidden,
                 textMeasurer = textMeasurer,
-                maxValue = fallbackMaxValue,
+                niceScale = niceScale,
                 hasLabels = true
             )
             drawRect(color = theme.backgroundColor)
@@ -102,7 +106,7 @@ internal object LineChartRenderer {
                 drawAxes(bounds, theme)
             }
             if (theme.showYAxisLabels && !skipYAxis) {
-                drawYAxisLabels(bounds, 0.0, fallbackMaxValue, theme.yAxisTickCount, theme, textMeasurer)
+                drawYAxisLabels(bounds, niceScale.ticks, niceScale.niceMax, fallbackMinValue, theme, textMeasurer, valueFormatter)
             }
             return
         }
@@ -110,8 +114,6 @@ internal object LineChartRenderer {
         val allValues = visibleSeries.flatMap { s -> s.dataPoints.map { it.value } }
         val minValue = allValues.min()
         val maxValue = allValues.max().let { if (it == minValue) minValue + 1.0 else it }
-        val valueRange = maxValue - minValue
-
         // Category axis is driven by the longest visible series.
         val labelPoints = visibleSeries.maxByOrNull { it.dataPoints.size }!!.dataPoints
         val categoryCount = labelPoints.size
@@ -122,11 +124,13 @@ internal object LineChartRenderer {
         } else {
             theme
         }
+        val niceScale = computeNiceTicks(maxValue, theme.yAxisTickCount)
+        val niceValueRange = niceScale.niceMax - minValue
         val bounds = computeCartesianChartBounds(
             canvasSize = size,
             theme = boundsTheme,
             textMeasurer = textMeasurer,
-            maxValue = maxValue,
+            niceScale = niceScale,
             hasLabels = true
         )
 
@@ -160,14 +164,14 @@ internal object LineChartRenderer {
 
         // 4. Y-axis labels (skipped when the panel canvas handles them)
         if (theme.showYAxisLabels && !skipYAxis) {
-            drawYAxisLabels(bounds, minValue, maxValue, theme.yAxisTickCount, theme, textMeasurer)
+            drawYAxisLabels(bounds, niceScale.ticks, niceScale.niceMax, minValue, theme, textMeasurer, valueFormatter)
         }
 
         val stepX = if (categoryCount > 1) bounds.width / (categoryCount - 1) else 0f
         fun xForIndex(i: Int): Float =
             if (categoryCount == 1) bounds.left + bounds.width / 2f else bounds.left + i * stepX
         fun yForValue(value: Double): Float =
-            bounds.bottom - ((value - minValue) / valueRange).toFloat() * bounds.height * animationProgress
+            bounds.bottom - ((value - minValue) / niceValueRange).toFloat() * bounds.height * animationProgress
 
         // 5. X-axis labels (category labels from the longest series)
         if (theme.showXAxisLabels) {
@@ -176,7 +180,8 @@ internal object LineChartRenderer {
                 labels = labelPoints.map { it.label },
                 xPositions = labelPoints.indices.map { xForIndex(it) },
                 theme = theme,
-                textMeasurer = textMeasurer
+                textMeasurer = textMeasurer,
+                valueFormatter = valueFormatter
             )
         }
 
@@ -237,7 +242,8 @@ internal object LineChartRenderer {
                         anchorX = offset.x,
                         anchorY = offset.y - radius * 2.5f,
                         theme = theme,
-                        textMeasurer = textMeasurer
+                        textMeasurer = textMeasurer,
+                        valueFormatter = valueFormatter
                     )
                 }
         }
@@ -251,16 +257,19 @@ internal object LineChartRenderer {
      * Axis top/bottom positions mirror [computeCartesianChartBounds] so that labels
      * align with the scrollable chart canvas.
      *
-     * @param minValue     Minimum Y-axis value derived from [ChartData].
-     * @param maxValue     Maximum Y-axis value derived from [ChartData].
+     * @param ticks        Y-axis tick values (from [NiceScale.ticks]).
+     * @param niceMax      Maximum Y-axis value (from [NiceScale.niceMax]).
+     * @param minValue     Minimum Y-axis value (data minimum).
      * @param theme        The chart theme.
      * @param textMeasurer Text measurer from `rememberTextMeasurer()`.
      */
     fun DrawScope.drawYAxisPanel(
+        ticks: List<Double>,
+        niceMax: Double,
         minValue: Double,
-        maxValue: Double,
         theme: ChartTheme,
-        textMeasurer: TextMeasurer
+        textMeasurer: TextMeasurer,
+        valueFormatter: ((String) -> String)? = null
     ) {
         drawRect(color = theme.backgroundColor)
 
@@ -286,7 +295,7 @@ internal object LineChartRenderer {
                 right = size.width,
                 bottom = axisBottom
             )
-            drawYAxisLabels(panelBounds, minValue, maxValue, theme.yAxisTickCount, theme, textMeasurer)
+            drawYAxisLabels(panelBounds, ticks, niceMax, minValue, theme, textMeasurer, valueFormatter)
         }
     }
 

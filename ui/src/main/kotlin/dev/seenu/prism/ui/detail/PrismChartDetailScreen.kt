@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.seenu.prism.core.Prism
+import dev.seenu.prism.core.resolveColumnLabel
 import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.ChartType
@@ -39,6 +40,8 @@ import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.formatting.ChartDisplayValueFormatterProvider
+import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
 import dev.seenu.prism.ui.table.toTableRecordQuery
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 import kotlinx.coroutines.flow.first
@@ -71,6 +74,7 @@ fun PrismChartDetailScreen(
     var selectedRow by remember { mutableStateOf<Map<String, String?>?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var schemas by remember { mutableStateOf(emptyList<dev.seenu.prism.core.model.TableSchema>()) }
 
     LaunchedEffect(chartId) {
         val logger = Prism.logger
@@ -124,6 +128,17 @@ fun PrismChartDetailScreen(
                 }
             }
         }
+        
+        // Discover schemas for formatting
+        when (val schemaResult = Prism.schemaProvider.discoverSchema()) {
+            is PrismResult.Success -> {
+                schemas = schemaResult.data
+            }
+            is PrismResult.Error -> {
+                Prism.logger.warn(TAG, "Failed to discover schemas: ${schemaResult.exception.message}")
+            }
+        }
+        
         isLoading = false
     }
 
@@ -132,7 +147,17 @@ fun PrismChartDetailScreen(
         selectedPoint = point
     }
 
-    val drilldownCriteria = buildDrilldownCriteriaForSelection(config, selectedPoint)
+    val drilldownDisplayValueFormatter = config?.let {
+        ChartDisplayValueFormatterProvider.buildChartValueFormatter(
+            schemas = schemas,
+            tableName = it.tableName
+        )
+    }
+    val drilldownCriteria = buildDrilldownCriteriaForSelection(
+        chartConfig = config,
+        selectedPoint = selectedPoint,
+        displayValueFormatter = drilldownDisplayValueFormatter
+    )
 
     Scaffold(
         modifier = modifier,
@@ -189,13 +214,19 @@ fun PrismChartDetailScreen(
                                 .fillMaxWidth()
                                 .weight(1f)
                         ) {
+                            val chartValueFormatter = ChartDisplayValueFormatterProvider.buildChartValueFormatter(
+                                schemas = schemas,
+                                tableName = currentConfig.tableName
+                            )
+
                             when (currentConfig.chartType) {
                                 ChartType.LINE -> currentData?.let {
                                     PrismLineChart(
                                         data = it,
                                         theme = chartTheme,
                                         selectedDataPoint = selectedPoint,
-                                        onDataPointClick = onPointClick
+                                        onDataPointClick = onPointClick,
+                                        valueFormatter = chartValueFormatter
                                     )
                                 }
 
@@ -204,7 +235,8 @@ fun PrismChartDetailScreen(
                                         data = it,
                                         theme = chartTheme,
                                         selectedDataPoint = selectedPoint,
-                                        onDataPointClick = onPointClick
+                                        onDataPointClick = onPointClick,
+                                        valueFormatter = chartValueFormatter
                                     )
                                 }
 
@@ -213,7 +245,8 @@ fun PrismChartDetailScreen(
                                         data = it,
                                         theme = chartTheme,
                                         selectedDataPoint = selectedPoint,
-                                        onDataPointClick = onPointClick
+                                        onDataPointClick = onPointClick,
+                                        valueFormatter = chartValueFormatter
                                     )
                                 }
 
@@ -224,7 +257,18 @@ fun PrismChartDetailScreen(
                                             modifier = Modifier.fillMaxSize(),
                                             theme = chartTheme,
                                             selectedRow = selectedRow,
-                                            onRowClick = { row -> selectedRow = row }
+                                            onRowClick = { row -> selectedRow = row },
+                                            columnLabel = { columnName ->
+                                                Prism.resolveColumnLabel(currentConfig.tableName, columnName)
+                                            },
+                                            cellValue = { column, rawValue ->
+                                                UiDisplayValueResolver.resolveDisplayValue(
+                                                    schemas = schemas,
+                                                    tableName = currentConfig.tableName,
+                                                    columnName = column,
+                                                    rawValue = rawValue
+                                                )
+                                            }
                                         )
                                     } else {
                                         Box(
@@ -276,7 +320,11 @@ fun PrismChartDetailScreen(
                             }
                         } else {
                             selectedRow?.let { row ->
-                                val rowCriteria = DrilldownCriteria.fromRow(currentConfig, row)
+                                val rowCriteria = DrilldownCriteria.fromRow(
+                                    chartConfig = currentConfig,
+                                    row = row,
+                                    displayValueFormatter = drilldownDisplayValueFormatter
+                                )
                                 Card(modifier = Modifier.fillMaxWidth()) {
                                     Column(modifier = Modifier.padding(16.dp)) {
                                         Text(
@@ -308,10 +356,15 @@ private const val TABLE_DETAIL_LIMIT = 100
 
 internal fun buildDrilldownCriteriaForSelection(
     chartConfig: ChartConfig?,
-    selectedPoint: DataPoint?
+    selectedPoint: DataPoint?,
+    displayValueFormatter: ((String) -> String)? = null
 ): DrilldownCriteria? {
     if (chartConfig == null || chartConfig.chartType == ChartType.TABLE || selectedPoint == null) {
         return null
     }
-    return DrilldownCriteria.fromSelection(chartConfig, selectedPoint)
+    return DrilldownCriteria.fromSelection(
+        chartConfig = chartConfig,
+        selectedPoint = selectedPoint,
+        displayValueFormatter = displayValueFormatter
+    )
 }

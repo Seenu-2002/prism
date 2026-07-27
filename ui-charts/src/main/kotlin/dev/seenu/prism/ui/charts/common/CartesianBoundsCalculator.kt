@@ -17,7 +17,7 @@ import dev.seenu.prism.ui.charts.contract.ChartTheme
  * @param density      The [Density] used to convert Dp to pixels.
  * @param theme        The chart theme governing label styles and padding.
  * @param textMeasurer The [TextMeasurer] from `rememberTextMeasurer()`.
- * @param maxValue     The maximum Y-axis value, used to determine the widest label.
+ * @param niceScale    The NiceScale containing all Y-axis ticks and the nice maximum value.
  * @param hasLabels    Whether there are X-axis labels (i.e., data is non-empty).
  * @return             [ChartBounds] with pixel-exact insets applied.
  */
@@ -26,15 +26,17 @@ internal fun computeCartesianChartBounds(
     density: Density,
     theme: ChartTheme,
     textMeasurer: TextMeasurer,
-    maxValue: Double,
+    niceScale: NiceScale,
     hasLabels: Boolean = true
 ): ChartBounds = with(density) {
     val paddingPx = theme.chartPadding.toPx()
     val labelGapPx = theme.axisLabelGap.toPx()
 
     val yLabelInset = if (theme.showYAxisLabels) {
-        val measured = textMeasurer.measure(formatAxisValue(maxValue), theme.axisLabelStyle)
-        measured.size.width.toFloat() + labelGapPx
+        val widestLabelWidth = niceScale.ticks.maxOf { tick ->
+            textMeasurer.measure(formatAxisValue(tick), theme.axisLabelStyle).size.width
+        }
+        widestLabelWidth.toFloat() + labelGapPx
     } else 0f
 
     val xLabelInset = if (theme.showXAxisLabels && hasLabels) {
@@ -60,7 +62,7 @@ internal fun computeCartesianChartBounds(
  * @param canvasSize   The full canvas [Size] available to the chart.
  * @param theme        The chart theme governing label styles and padding.
  * @param textMeasurer The [TextMeasurer] from `rememberTextMeasurer()`.
- * @param maxValue     The maximum Y-axis value, used to determine the widest label.
+ * @param niceScale    The NiceScale containing all Y-axis ticks and the nice maximum value.
  * @param hasLabels    Whether there are X-axis labels (i.e., data is non-empty).
  * @return             [ChartBounds] with pixel-exact insets applied.
  */
@@ -68,6 +70,6 @@ internal fun DrawScope.computeCartesianChartBounds(
     canvasSize: Size,
     theme: ChartTheme,
     textMeasurer: TextMeasurer,
-    maxValue: Double,
+    niceScale: NiceScale,
     hasLabels: Boolean = true
-): ChartBounds = computeCartesianChartBounds(canvasSize, this, theme, textMeasurer, maxValue, hasLabels)
+): ChartBounds = computeCartesianChartBounds(canvasSize, this, theme, textMeasurer, niceScale, hasLabels)
