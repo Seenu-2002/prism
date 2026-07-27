@@ -14,9 +14,12 @@ import dev.seenu.prism.core.model.ChartConfig
  * @property selectColumns The columns to include in the result set.
  * @property aggregation The [Aggregation] function to apply.
  * @property groupByColumns Columns to group by before aggregation.
- * @property filters The list of [Filter] conditions (applied as WHERE clauses).
+ * @property filters The legacy flat list of [Filter] conditions (applied as WHERE clauses),
+ *   flattened from the canonical [filterExpression] for backward compatibility.
  * @property sortOrder The [SortOrder] for results.
  * @property limit Optional maximum number of results.
+ * @property filterExpression The canonical [FilterGroup] filter tree resolved from
+ *   the source [ChartConfig] (`null` or [FilterGroup] — see [FilterExpression]).
  */
 data class ChartQuery(
     val tableName: String,
@@ -25,7 +28,8 @@ data class ChartQuery(
     val groupByColumns: List<String>,
     val filters: List<Filter>,
     val sortOrder: SortOrder,
-    val limit: Int?
+    val limit: Int?,
+    val filterExpression: FilterGroup?
 ) {
     companion object {
         /**
@@ -48,14 +52,17 @@ data class ChartQuery(
                 }
             }
 
+            val canonicalFilterExpression = config.canonicalFilterExpression()
+
             return ChartQuery(
                 tableName = config.tableName,
                 selectColumns = selectColumns,
                 aggregation = config.aggregation,
                 groupByColumns = groupByColumns,
-                filters = config.filters,
+                filters = canonicalFilterExpression.flattenFilters(),
                 sortOrder = config.sortOrder,
-                limit = config.limit
+                limit = config.limit,
+                filterExpression = canonicalFilterExpression
             )
         }
     }

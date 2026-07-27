@@ -2,6 +2,7 @@ package dev.seenu.prism.core.model
 
 import dev.seenu.prism.core.query.Aggregation
 import dev.seenu.prism.core.query.Filter
+import dev.seenu.prism.core.query.FilterExpression
 import dev.seenu.prism.core.query.SortOrder
 import kotlinx.serialization.Serializable
 
@@ -22,10 +23,18 @@ import kotlinx.serialization.Serializable
  * @property xAxisColumn The column used for the X-axis or label dimension.
  * @property yAxisColumn The column used for the Y-axis or measure.
  * @property aggregation The [Aggregation] to apply to [yAxisColumn].
- * @property filters List of [Filter] conditions to apply before aggregation.
+ * @property filters Legacy flat list of [Filter] conditions to apply before aggregation.
+ *   Kept for source compatibility; when [filterExpression] is also set, [filterExpression]
+ *   takes precedence. Use `canonicalFilterExpression()` (see `ChartConfigExtensions.kt`)
+ *   to resolve the effective filter tree rather than reading this property directly.
  * @property groupByColumn Optional column to group data by (for stacked/grouped charts).
  * @property sortOrder The [SortOrder] for the resulting data.
  * @property limit Optional maximum number of data points to display.
+ * @property filterExpression Optional nested [FilterExpression] tree supporting
+ *   arbitrary AND/OR combinations of conditions. When present, it is the source
+ *   of truth for filtering and takes precedence over [filters]. When absent,
+ *   [filters] (if non-empty) is normalized into an `AND` tree — see
+ *   `canonicalFilterExpression()` in `ChartConfigExtensions.kt`.
  */
 @Serializable
 data class ChartConfig(
@@ -39,5 +48,6 @@ data class ChartConfig(
     val filters: List<Filter> = emptyList(),
     val groupByColumn: String? = null,
     val sortOrder: SortOrder = SortOrder.NONE,
-    val limit: Int? = null
+    val limit: Int? = null,
+    val filterExpression: FilterExpression? = null
 )
