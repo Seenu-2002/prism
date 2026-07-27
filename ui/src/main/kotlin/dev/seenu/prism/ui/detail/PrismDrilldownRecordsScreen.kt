@@ -95,7 +95,8 @@ fun PrismDrilldownRecordsScreen(
         chartConfig = foundConfig
         val displayValueFormatter = ChartDisplayValueFormatterProvider.buildChartValueFormatter(
             schemas = schemas,
-            tableName = foundConfig.tableName
+            tableName = foundConfig.tableName,
+            yAxisColumn = foundConfig.yAxisColumn
         )
         criteria = DrilldownCriteria.fromXAxisValue(
             chartConfig = foundConfig,

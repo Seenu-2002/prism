@@ -9,6 +9,7 @@ import dev.seenu.prism.core.formatting.UiValueContext
 import dev.seenu.prism.core.formatting.UiValueFormattingConfig
 import dev.seenu.prism.core.formatting.UiValueFormatterRegistry
 import dev.seenu.prism.core.labels.ColumnLabelProvider
+import dev.seenu.prism.core.labels.TitleCaseColumnLabelProvider
 import dev.seenu.prism.core.logging.NoOpPrismLogger
 import dev.seenu.prism.core.logging.PrismLogger
 
@@ -43,7 +44,7 @@ object Prism {
     private var _logger: PrismLogger = NoOpPrismLogger
     private var _initialized: Boolean = false
     @Volatile
-    private var _columnLabelProvider: ColumnLabelProvider? = null
+    private var _columnLabelProvider: ColumnLabelProvider? = TitleCaseColumnLabelProvider()
     @Volatile
     private var _uiValueFormatterRegistry: UiValueFormatterRegistry = DefaultUiValueFormatterRegistry()
     @Volatile
@@ -194,7 +195,7 @@ object Prism {
         _schemaProvider = null
         _logger = NoOpPrismLogger
         _initialized = false
-        _columnLabelProvider = null
+        _columnLabelProvider = TitleCaseColumnLabelProvider()
         _uiValueFormatterRegistry = DefaultUiValueFormatterRegistry()
         _uiValueFormattingConfig = UiValueFormattingConfig()
     }

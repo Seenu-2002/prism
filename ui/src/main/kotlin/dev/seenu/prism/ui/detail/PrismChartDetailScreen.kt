@@ -150,7 +150,8 @@ fun PrismChartDetailScreen(
     val drilldownDisplayValueFormatter = config?.let {
         ChartDisplayValueFormatterProvider.buildChartValueFormatter(
             schemas = schemas,
-            tableName = it.tableName
+            tableName = it.tableName,
+            yAxisColumn = it.yAxisColumn
         )
     }
     val drilldownCriteria = buildDrilldownCriteriaForSelection(

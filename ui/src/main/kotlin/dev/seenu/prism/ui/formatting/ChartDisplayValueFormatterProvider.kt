@@ -4,6 +4,7 @@ import dev.seenu.prism.core.annotations.PrismColumnType
 import dev.seenu.prism.core.Prism
 import dev.seenu.prism.core.resolveDisplayValue
 import dev.seenu.prism.core.model.TableSchema
+import dev.seenu.prism.ui.formatting.SchemaTypeResolver
 
 /**
  * Provides a reusable display value formatter callback for charts.
@@ -41,42 +42,44 @@ object ChartDisplayValueFormatterProvider {
     /**
      * Builds a display value formatter for chart rendering.
      *
-     * The returned formatter attempts to apply Prism display value formatting to all
-     * strings in chart contexts (axis labels, tooltips, scrub overlays), whether numeric
-     * or not. It delegates to [Prism.resolveDisplayValue] which handles type-specific
-     * formatting based on available context.
+     * When [yAxisColumn] is provided, the formatter resolves column-specific and
+     * type-specific formatting using the real column name (enabling currency, number,
+     * and other schema-driven formats to propagate to Y-axis labels, tooltips, and
+     * the selection bottom sheet).  When omitted, falls back to a synthetic `"value"`
+     * column which only applies table-level and type-level overrides.
      *
-     * For all values, it:
-     * 1. Delegates directly to [Prism.resolveDisplayValue] using synthetic "value" column
-     * 2. Allows resolver to determine if/how to format based on type hints
-     * 3. Falls back to raw value if formatting fails
+     * Resolution order (mirrors [Prism.resolveDisplayValue]):
+     * 1. Column override — `formatterFor(tableName, yAxisColumn)` (e.g. currency)
+     * 2. Table override — `formatterForTable(tableName)`
+     * 3. Schema-type default — `formatterForType(columnType)` derived from [schemas]
+     * 4. Raw value fallback
      *
      * This formatter is safe to invoke on any string and will never throw.
      *
-     * @param schemas    Discovered table schemas from schema discovery.
-     *                   Usually from [SchemaTypeResolver.discoverSchemas].
-     * @param tableName  The table name for context when resolving display values.
-     * @return A formatter callback `(rawValue: String) -> String` safe to invoke on axis
-     *         labels, tooltips, and scrub overlay text. Returns the raw value if formatting
-     *         cannot be applied.
+     * @param schemas     Discovered table schemas from schema discovery.
+     * @param tableName   The table name for context when resolving display values.
+     * @param yAxisColumn The real y-axis column name from [ChartConfig.yAxisColumn].
+     *                    Pass `null` only when no config is available (e.g. preview).
+     * @return A formatter callback `(rawValue: String) -> String`.
      */
     fun buildChartValueFormatter(
         schemas: List<TableSchema>,
-        tableName: String
+        tableName: String,
+        yAxisColumn: String? = null
     ): ((String) -> String) {
+        val effectiveColumnName = yAxisColumn ?: "value"
+        val columnType: PrismColumnType? = yAxisColumn?.let {
+            SchemaTypeResolver.resolveColumnType(schemas, tableName, it)
+        }
         return { rawValue: String ->
             try {
-                // Route all chart display text through resolver path
-                // For aggregate values in charts, treat as synthetic "value" column
-                // and let Prism.resolveDisplayValue determine if/how to format
                 Prism.resolveDisplayValue(
                     tableName = tableName,
-                    columnName = "value",  // synthetic column hint for aggregates
+                    columnName = effectiveColumnName,
                     rawValue = rawValue,
-                    columnType = null  // Let Prism use type detection or defaults
-                ) ?: rawValue  // Null result returns raw value unchanged
+                    columnType = columnType
+                ) ?: rawValue
             } catch (e: Exception) {
-                // Any exception during formatting returns the raw value unchanged
                 rawValue
             }
         }

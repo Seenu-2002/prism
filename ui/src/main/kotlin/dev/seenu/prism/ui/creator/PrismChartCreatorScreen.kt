@@ -304,7 +304,8 @@ fun PrismChartCreatorScreen(
                         Box(modifier = Modifier.padding(8.dp)) {
                             val chartValueFormatter = ChartDisplayValueFormatterProvider.buildChartValueFormatter(
                                 schemas = schemas,
-                                tableName = uiState.selectedTable?.tableName ?: ""
+                                tableName = uiState.selectedTable?.tableName ?: "",
+                                yAxisColumn = uiState.selectedYColumn?.columnName
                             )
 
                             when (uiState.chartType) {

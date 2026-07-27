@@ -3,6 +3,7 @@ package dev.seenu.prism.core
 import dev.seenu.prism.core.labels.ColumnLabelProvider
 import dev.seenu.prism.core.labels.TitleCaseColumnLabelProvider
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -46,10 +47,13 @@ class PrismTest {
 
     @Test
     fun `test_reset_clears_columnLabelProvider`() {
-        Prism.columnLabelProvider = TitleCaseColumnLabelProvider()
+        val custom = object : ColumnLabelProvider {
+            override fun resolveLabel(tableName: String, columnName: String) = "Custom"
+        }
+        Prism.columnLabelProvider = custom
         Prism.reset()
 
-        Prism.columnLabelProvider.shouldBe(null)
+        Prism.columnLabelProvider.shouldBeInstanceOf<TitleCaseColumnLabelProvider>()
     }
 
     @Test

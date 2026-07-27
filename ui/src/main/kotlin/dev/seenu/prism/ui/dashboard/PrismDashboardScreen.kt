@@ -263,7 +263,8 @@ private fun ChartCard(
                 ) {
                     val chartValueFormatter = ChartDisplayValueFormatterProvider.buildChartValueFormatter(
                         schemas = schemas,
-                        tableName = config.tableName
+                        tableName = config.tableName,
+                        yAxisColumn = config.yAxisColumn
                     )
 
                     when (config.chartType) {

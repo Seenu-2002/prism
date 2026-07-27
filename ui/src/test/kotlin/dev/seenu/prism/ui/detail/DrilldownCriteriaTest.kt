@@ -31,7 +31,7 @@ class DrilldownCriteriaTest {
 
         assertEquals("category", criteria.xAxisColumn)
         assertEquals("Food", criteria.xAxisValue)
-        assertEquals("category = Food", criteria.summaryText)
+        assertEquals("Category = Food", criteria.summaryText)
         assertEquals(
             listOf(
                 Filter("account_id", FilterOperator.EQUALS, "acc-1"),
@@ -115,7 +115,7 @@ class DrilldownCriteriaTest {
         val criteria = DrilldownCriteria.fromSelection(config, point)
 
         assertEquals("2026-03-01", criteria.xAxisValue)
-        assertEquals("created_at = 2026-03-01", criteria.summaryText)
+        assertEquals("Created At = 2026-03-01", criteria.summaryText)
         assertEquals(
             listOf(Filter("created_at", FilterOperator.EQUALS, "2026-03-01")),
             criteria.filters
@@ -143,7 +143,7 @@ class DrilldownCriteriaTest {
 
         assertEquals("", criteria.xAxisValue)
         assertEquals(true, criteria.isXAxisNull)
-        assertEquals("category is null", criteria.summaryText)
+        assertEquals("Category is null", criteria.summaryText)
         assertEquals(
             listOf(Filter("category", FilterOperator.IS_NULL, "")),
             criteria.filters
@@ -170,7 +170,7 @@ class DrilldownCriteriaTest {
         val criteria = DrilldownCriteria.fromSelection(config, point)
 
         assertEquals("", criteria.xAxisValue)
-        assertEquals("category = \"\"", criteria.summaryText)
+        assertEquals("Category = \"\"", criteria.summaryText)
         assertEquals(
             listOf(Filter("category", FilterOperator.EQUALS, "")),
             criteria.filters
@@ -192,7 +192,7 @@ class DrilldownCriteriaTest {
         val criteria = DrilldownCriteria.fromXAxisValue(config, xAxisValue = "", isXAxisNull = true)
 
         assertEquals(true, criteria.isXAxisNull)
-        assertEquals("category is null", criteria.summaryText)
+        assertEquals("Category is null", criteria.summaryText)
         assertEquals(
             listOf(Filter("category", FilterOperator.IS_NULL, "")),
             criteria.filters
