@@ -87,6 +87,8 @@ Save/load compatibility rules:
 - **Stored rows:** existing rows in the internal chart-config database do not need a schema migration because the payload remains a serializable JSON blob. Old rows are read through the defaulted `filterExpression` field, canonicalized in memory, and only rewritten in canonical tree form when the user saves.
 - **Nested trees:** nested filter trees are not required to round-trip in older Prism readers. Only flat `AND` trees are mirrored into the legacy `filters` field for older compatibility; nested trees rely on `filterExpression` and are intentionally unsupported by older clients.
 - **Query models:** `ChartQuery` and `RecordQuery` keep their legacy flat `filters` field for compatibility and gain `filterExpression` as an optional field. Their builders always normalize through `ChartConfig.canonicalFilterExpression()` before SQL translation.
+- **Query models:** `ChartQuery` and `RecordQuery` keep their legacy flat `filters` field for compatibility and gain `filterExpression` as an optional field. `ChartQuery.fromConfig(...)` and `DrilldownCriteria.toRecordQuery(...)` are the only constructors for their respective canonical paths; both receive a precomposed `filterExpression` and do not re-derive it internally.
+- **Serialization failures:** `RoomChartConfigStore` surfaces decode/encode failures as `PrismResult.Error(PrismException.ConfigSerializationException(...))`, including unknown discriminators and malformed persisted payloads.
 
 Compatibility matrix:
 
@@ -217,7 +219,7 @@ Canonical value rules:
 
 - **Text rules:** store the raw text exactly as entered.
 - **Number rules:** store a plain decimal string with no grouping separators and no redundant trailing fraction zeros (for example, `1213`, `1213.5`).
-- **Date rules:** parse in the UI using the active timezone, then store a UTC ISO-8601 instant string (`Instant.toString()`). The backend compares the canonical UTC string directly, so no localized display text is ever persisted.
+- **Date rules:** parse in the UI using the active timezone, then store a UTC epoch-millis string (`Instant.toEpochMilli().toString()`). This matches Prism's current INTEGER-backed DATE columns and keeps comparisons numeric in SQLite.
 - **Boolean rules:** store `true` / `false` strings.
 - **CONTAINS / NOT_CONTAINS:** the backend escapes `%`, `_`, and `\` before binding the `LIKE` parameter and uses `ESCAPE '\\'`.
 - **Type coercion failures:** if a rule value cannot be canonicalized for its selected type (for example, `abc` in a number field or an unparsable date string), the editor marks the rule `InvalidValue` and blocks save/preview. If such a value reaches the backend from a persisted config, query execution returns `PrismResult.Error`.
