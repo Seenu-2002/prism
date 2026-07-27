@@ -51,7 +51,7 @@ data class Filter(
     val column: String,
     val operator: FilterOperator,
     val value: String
-): FilterExpression
+) : FilterExpression
 
 @Serializable
 enum class FilterGroupOperator { AND, OR }
@@ -65,7 +65,7 @@ data class FilterGroup(
 
 `ChartConfig`, `ChartQuery`, and `RecordQuery` get an optional `filterExpression: FilterExpression? = null`.
 
-The existing flat `filters: List<Filter>` shape stays available during migration and is treated as a legacy `AND`-only bridge. New saves write `filterExpression`; old configs that only have flat filters still deserialize and behave as a single `AND` group.
+The existing flat `filters: List<Filter>` shape stays available during migration and is treated as a legacy `AND`-only bridge. New saves write `filterExpression`; old configs that only have flat filters still deserialize and behave as a single `AND` group. If both shapes are present, `filterExpression` wins and `filters` is ignored.
 
 ### `:ui`
 
@@ -90,7 +90,9 @@ The creator ViewModel owns a draft filter tree so preview and save always use th
 - **Date:** `EQUALS`, `NOT_EQUALS`, `GREATER_THAN`, `GREATER_THAN_OR_EQUAL`, `LESS_THAN`, `LESS_THAN_OR_EQUAL`, `IS_NULL`, `IS_NOT_NULL`
 - **Boolean:** `EQUALS`, `NOT_EQUALS`, `IS_NULL`, `IS_NOT_NULL`
 
-Drafts may contain empty groups while the user is editing, but save/preview validation must reject a root group that has no children or a rule with a missing column/operator/value (except null operators, which do not require a value).
+Column type comes from `SchemaProvider` / discovered `ColumnSchema.type`. If the type is unknown or `AUTO`, the UI falls back to the text-safe operator set plus null checks.
+
+Drafts may contain empty groups while the user is editing, but save/preview validation must reject any empty group anywhere in the tree. A rule is valid only when it has a column, an allowed operator, and a value unless the operator is null-check only.
 
 ### `:db-room`
 
@@ -118,6 +120,7 @@ Rules are rendered as parameterized comparisons, and groups are wrapped in paren
 - Existing charts with flat `filters` remain valid.
 - A flat filter list is treated as a single `AND` group.
 - New nested filters are saved in `filterExpression`.
+- If a config contains both `filters` and `filterExpression`, the recursive tree is authoritative.
 - Drilldown adds its own selection filter as an outer `AND` so saved chart filters are preserved.
 
 ---
@@ -125,6 +128,8 @@ Rules are rendered as parameterized comparisons, and groups are wrapped in paren
 ## Error Handling
 
 - Invalid or incomplete rules are blocked in the creator UI before save.
+- Schema lookup failures fall back to the safest operator set and a visible editor error state instead of crashing.
+- Malformed legacy configs surface as `PrismResult.Error` from storage/query layers rather than throwing.
 - SQL translation never concatenates untrusted values into SQL literals.
 - If a filter tree cannot be translated, the backend returns `PrismResult.Error` instead of throwing across the module boundary.
 
