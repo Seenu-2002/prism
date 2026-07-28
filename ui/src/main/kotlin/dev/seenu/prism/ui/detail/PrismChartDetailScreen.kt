@@ -41,7 +41,7 @@ import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.table.PrismTableChart
 import dev.seenu.prism.ui.formatting.ChartDisplayValueFormatterProvider
-import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
+import dev.seenu.prism.ui.formatting.buildTableCellFormatter
 import dev.seenu.prism.ui.table.toTableRecordQuery
 import dev.seenu.prism.ui.theme.LocalPrismChartTheme
 import kotlinx.coroutines.flow.first
@@ -159,6 +159,14 @@ fun PrismChartDetailScreen(
         selectedPoint = selectedPoint,
         displayValueFormatter = drilldownDisplayValueFormatter
     )
+    val tableCellFormatter = remember(schemas, config?.tableName) {
+        config?.let { chartConfig ->
+            buildTableCellFormatter(
+                schemas = schemas,
+                tableName = chartConfig.tableName
+            )
+        }
+    }
 
     Scaffold(
         modifier = modifier,
@@ -258,12 +266,7 @@ fun PrismChartDetailScreen(
                                                 Prism.resolveColumnLabel(currentConfig.tableName, columnName)
                                             },
                                             cellValue = { column, rawValue ->
-                                                UiDisplayValueResolver.resolveDisplayValue(
-                                                    schemas = schemas,
-                                                    tableName = currentConfig.tableName,
-                                                    columnName = column,
-                                                    rawValue = rawValue
-                                                )
+                                                tableCellFormatter?.invoke(column, rawValue)
                                             }
                                         )
                                     } else {
