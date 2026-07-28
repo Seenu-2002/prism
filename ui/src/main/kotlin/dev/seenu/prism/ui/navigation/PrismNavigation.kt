@@ -13,7 +13,7 @@ import androidx.navigation.navArgument
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.seenu.prism.ui.creator.ChartCreatorViewModel
 import dev.seenu.prism.ui.creator.PrismChartCreatorScreen
-import dev.seenu.prism.ui.creator.PrismFilterEditorScreen
+import dev.seenu.prism.ui.creator.PrismChartFilterEditorScreen
 import dev.seenu.prism.ui.dashboard.PrismDashboardScreen
 import dev.seenu.prism.ui.detail.PrismChartDetailScreen
 import dev.seenu.prism.ui.detail.PrismDrilldownRecordsScreen
@@ -192,7 +192,7 @@ fun PrismNavHost(
                 return@composable
             }
 
-            PrismFilterEditorScreen(
+            PrismChartFilterEditorScreen(
                 onBack = { navController.popBackStack() },
                 viewModel = chartCreatorViewModel
             )
