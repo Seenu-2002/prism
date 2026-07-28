@@ -196,7 +196,7 @@ PrismLineChart(
 
 ### Navigation Setup
 
-Define routes as sealed classes:
+Use sealed routes for new navigation work by default. The chart filter editor flow is a deliberate exception: it keeps the existing `PrismRoutes` string-based helpers so the shared `ChartCreatorViewModel` can stay route-argument-free.
 
 ```kotlin
 sealed class PrismRoute(val route: String) {

@@ -18,6 +18,7 @@ import dev.seenu.prism.core.Prism
 import dev.seenu.prism.core.annotations.PrismColumnType
 import dev.seenu.prism.core.model.ColumnSchema
 import dev.seenu.prism.core.model.TableSchema
+import dev.seenu.prism.core.model.ChartType
 import dev.seenu.prism.core.result.PrismResult
 import dev.seenu.prism.ui.TestPrismFixtures
 import dev.seenu.prism.ui.creator.ChartCreatorViewModel
@@ -136,7 +137,8 @@ class PrismNavHostTest {
 
         rule.runOnIdle {
             viewModel = ViewModelProvider(rule.activity)[ChartCreatorViewModel::class.java]
-            viewModel.onFilterAction(FilterDraftAction.AddRule("root"))
+            viewModel.setTitle("Custom title")
+            viewModel.setChartType(ChartType.LINE)
             navController.navigate(PrismRoutes.filterEditor())
         }
         rule.waitForIdle()
@@ -144,6 +146,8 @@ class PrismNavHostTest {
         rule.runOnIdle {
             assertEquals(PrismRoutes.DASHBOARD, navController.currentBackStackEntry?.destination?.route)
             assertNull(viewModel.uiState.value.filterDraft)
+            assertEquals("", viewModel.uiState.value.title)
+            assertEquals(ChartType.BAR, viewModel.uiState.value.chartType)
         }
     }
 

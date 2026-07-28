@@ -147,6 +147,7 @@ class PrismRoutesTest {
         var navigateToDashboardCalled = 0
 
         PrismRoutes.recoverFromInvalidFilterEditorEntry(
+            hasCreatorBackStack = true,
             clearCreatorDraft = { clearCalled++ },
             popBackStack = {
                 popBackStackCalled++
@@ -170,6 +171,7 @@ class PrismRoutesTest {
         var navigateToDashboardCalled = 0
 
         PrismRoutes.recoverFromInvalidFilterEditorEntry(
+            hasCreatorBackStack = true,
             clearCreatorDraft = { clearCalled++ },
             popBackStack = {
                 popBackStackCalled++
@@ -186,13 +188,14 @@ class PrismRoutesTest {
     }
 
     @Test
-    fun invalidFilterEditorRecovery_navigatesBackWithoutResettingWhenCreatorStackExists() {
+    fun invalidFilterEditorRecovery_resetsWhenCreatorStackIsMissing() {
         var clearCalled = 0
         var popBackStackCalled = 0
         var resetCalled = 0
         var navigateToDashboardCalled = 0
 
         PrismRoutes.recoverFromInvalidFilterEditorEntry(
+            hasCreatorBackStack = false,
             clearCreatorDraft = { clearCalled++ },
             popBackStack = {
                 popBackStackCalled++
@@ -204,7 +207,7 @@ class PrismRoutesTest {
 
         assertEquals(1, clearCalled)
         assertEquals(1, popBackStackCalled)
-        assertEquals(0, resetCalled)
-        assertEquals(0, navigateToDashboardCalled)
+        assertEquals(1, resetCalled)
+        assertEquals(1, navigateToDashboardCalled)
     }
 }

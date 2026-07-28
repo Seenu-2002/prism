@@ -115,16 +115,19 @@ object PrismRoutes {
     }
 
     internal fun recoverFromInvalidFilterEditorEntry(
+        hasCreatorBackStack: Boolean,
         clearCreatorDraft: () -> Unit,
         popBackStack: () -> Boolean,
         resetCreatorSession: () -> Unit,
         navigateToDashboard: () -> Unit
     ) {
         clearCreatorDraft()
-        if (!popBackStack()) {
-            resetCreatorSession()
-            navigateToDashboard()
+        val popped = popBackStack()
+        if (hasCreatorBackStack && popped) {
+            return
         }
+        resetCreatorSession()
+        navigateToDashboard()
     }
 }
 
@@ -187,12 +190,14 @@ fun PrismNavHost(
         composable(PrismRoutes.FILTER_EDITOR) {
             val selectedTable = creatorUiState.selectedTable
             if (selectedTable == null) {
+                val hasCreatorBackStack = navController.previousBackStackEntry?.destination?.route == PrismRoutes.CREATOR
                 LaunchedEffect(creatorUiState.selectedTable?.tableName ?: "missing") {
                     Log.w(
                         "PrismNavigation",
                         "Ignoring filter editor navigation because no table is selected"
                     )
                     PrismRoutes.recoverFromInvalidFilterEditorEntry(
+                        hasCreatorBackStack = hasCreatorBackStack,
                         clearCreatorDraft = { chartCreatorViewModel.onFilterAction(FilterDraftAction.Clear) },
                         popBackStack = { navController.popBackStack() },
                         resetCreatorSession = { chartCreatorViewModel.reset() },
