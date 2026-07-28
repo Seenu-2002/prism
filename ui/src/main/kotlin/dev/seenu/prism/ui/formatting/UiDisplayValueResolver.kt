@@ -2,6 +2,7 @@ package dev.seenu.prism.ui.formatting
 
 import dev.seenu.prism.core.Prism
 import dev.seenu.prism.core.resolveDisplayValue
+import dev.seenu.prism.core.annotations.PrismColumnType
 import dev.seenu.prism.core.model.TableSchema
 
 /**
@@ -37,20 +38,41 @@ object UiDisplayValueResolver {
         columnName: String,
         rawValue: String?
     ): String? {
-        // Null raw values return null; UI owns placeholder text
+        val columnType = SchemaTypeResolver.resolveColumnType(
+            schemas = schemas,
+            tableName = tableName,
+            columnName = columnName
+        )
+        return resolveDisplayValueWithColumnType(
+            tableName = tableName,
+            columnName = columnName,
+            rawValue = rawValue,
+            columnType = columnType
+        )
+    }
+
+    /**
+     * Resolves display text when the caller has already resolved the column type.
+     *
+     * Null raw values return null. If formatting fails, returns the raw value unchanged.
+     *
+     * @param tableName The name of the table.
+     * @param columnName The name of the column.
+     * @param rawValue The raw value from the database (may be null).
+     * @param columnType The resolved column type hint (may be null).
+     * @return The formatted display value, null for null input, or raw value on failures.
+     */
+    fun resolveDisplayValueWithColumnType(
+        tableName: String,
+        columnName: String,
+        rawValue: String?,
+        columnType: PrismColumnType?
+    ): String? {
         if (rawValue == null) {
             return null
         }
 
         return try {
-            // Resolve the column type from schema
-            val columnType = SchemaTypeResolver.resolveColumnType(
-                schemas,
-                tableName,
-                columnName
-            )
-
-            // Delegate to Prism's formatter resolver
             Prism.resolveDisplayValue(
                 tableName = tableName,
                 columnName = columnName,
@@ -58,8 +80,6 @@ object UiDisplayValueResolver {
                 columnType = columnType
             )
         } catch (e: Exception) {
-            // If any exception occurs, return the raw value unchanged
-            // This preserves the safe-fallback behavior from the spec
             rawValue
         }
     }

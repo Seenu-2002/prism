@@ -1,7 +1,5 @@
 package dev.seenu.prism.ui.formatting
 
-import dev.seenu.prism.core.Prism
-import dev.seenu.prism.core.resolveDisplayValue
 import dev.seenu.prism.core.annotations.PrismColumnType
 import dev.seenu.prism.core.model.TableSchema
 
@@ -19,29 +17,17 @@ fun buildTableCellFormatter(
     schemas: List<TableSchema>,
     tableName: String
 ): (columnName: String, rawValue: String?) -> String? {
-    val columnTypeByName: Map<String, PrismColumnType> = try {
-        schemas.firstOrNull { it.tableName == tableName }
-            ?.columns
-            ?.associate { it.columnName to it.type }
-            .orEmpty()
-    } catch (e: Exception) {
-        emptyMap()
-    }
+    val columnTypeByName: Map<String, PrismColumnType> = schemas.firstOrNull { it.tableName == tableName }
+        ?.columns
+        ?.associate { it.columnName to it.type }
+        .orEmpty()
 
     return { columnName, rawValue ->
-        if (rawValue == null) {
-            null
-        } else {
-            try {
-                Prism.resolveDisplayValue(
-                    tableName = tableName,
-                    columnName = columnName,
-                    rawValue = rawValue,
-                    columnType = columnTypeByName[columnName]
-                )
-            } catch (e: Exception) {
-                rawValue
-            }
-        }
+        UiDisplayValueResolver.resolveDisplayValueWithColumnType(
+            tableName = tableName,
+            columnName = columnName,
+            rawValue = rawValue,
+            columnType = columnTypeByName[columnName]
+        )
     }
 }

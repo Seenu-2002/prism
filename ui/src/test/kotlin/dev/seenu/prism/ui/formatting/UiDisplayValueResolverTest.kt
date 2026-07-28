@@ -2,6 +2,8 @@ package dev.seenu.prism.ui.formatting
 
 import dev.seenu.prism.core.Prism
 import dev.seenu.prism.core.annotations.PrismColumnType
+import dev.seenu.prism.core.formatting.UiValueFormatter
+import dev.seenu.prism.core.formatting.UiValueFormatterRegistry
 import dev.seenu.prism.core.model.ColumnSchema
 import dev.seenu.prism.core.model.TableSchema
 import org.junit.Assert.assertEquals
@@ -161,5 +163,42 @@ class UiDisplayValueResolverTest {
 
         // For TEXT type with a normal value, should return formatted or raw
         assertEquals(rawValue, result)
+    }
+
+    @Test
+    fun resolveDisplayValueWithColumnType_returns_null_for_null_raw_value() {
+        val result = UiDisplayValueResolver.resolveDisplayValueWithColumnType(
+            tableName = "data",
+            columnName = "value",
+            rawValue = null,
+            columnType = PrismColumnType.NUMBER
+        )
+
+        assertNull(result)
+    }
+
+    @Test
+    fun resolveDisplayValueWithColumnType_returns_raw_value_when_formatter_throws() {
+        val originalRegistry = Prism.uiValueFormatterRegistry
+        Prism.uiValueFormatterRegistry = object : UiValueFormatterRegistry {
+            override fun formatterFor(tableName: String, columnName: String): UiValueFormatter? = null
+            override fun formatterForTable(tableName: String): UiValueFormatter? = null
+            override fun formatterForType(type: PrismColumnType): UiValueFormatter? {
+                return UiValueFormatter { throw IllegalStateException("boom") }
+            }
+        }
+
+        try {
+            val rawValue = "42"
+            val result = UiDisplayValueResolver.resolveDisplayValueWithColumnType(
+                tableName = "data",
+                columnName = "amount",
+                rawValue = rawValue,
+                columnType = PrismColumnType.NUMBER
+            )
+            assertEquals(rawValue, result)
+        } finally {
+            Prism.uiValueFormatterRegistry = originalRegistry
+        }
     }
 }
