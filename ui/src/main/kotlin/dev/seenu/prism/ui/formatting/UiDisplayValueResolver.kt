@@ -12,6 +12,7 @@ import dev.seenu.prism.core.model.TableSchema
  * providing a single UI-layer entry point for all value formatting needs.
  */
 object UiDisplayValueResolver {
+    private const val TAG = "UiDisplayValueResolver"
 
     /**
      * Resolves the display text for a raw database value.
@@ -80,6 +81,11 @@ object UiDisplayValueResolver {
                 columnType = columnType
             )
         } catch (e: Exception) {
+            Prism.logger.warn(
+                TAG,
+                "Failed to format value for $tableName.$columnName: ${e.message}",
+                e
+            )
             rawValue
         }
     }
