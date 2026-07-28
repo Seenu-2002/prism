@@ -4,7 +4,9 @@ import android.database.Cursor
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteQuery
 import androidx.sqlite.db.SimpleSQLiteQuery
+import dev.seenu.prism.core.annotations.PrismColumnType
 import dev.seenu.prism.core.contracts.AnalyticsDataSource
+import dev.seenu.prism.core.contracts.SchemaProvider
 import dev.seenu.prism.core.logging.NoOpPrismLogger
 import dev.seenu.prism.core.logging.PrismLogger
 import dev.seenu.prism.core.model.ChartConfig
@@ -38,7 +40,7 @@ import kotlinx.coroutines.withContext
  */
 internal class RoomAnalyticsDataSource(
     private val database: SupportSQLiteDatabase,
-    private val schemaProvider: RoomSchemaProvider,
+    private val schemaProvider: SchemaProvider,
     private val logger: PrismLogger = NoOpPrismLogger
 ) : AnalyticsDataSource {
 
@@ -52,12 +54,24 @@ internal class RoomAnalyticsDataSource(
             try {
                 logger.debug(TAG, "Executing query for chart '${config.title}' on table '${config.tableName}'")
                 val query = ChartQuery.fromConfig(config)
-                when (val validation = validateFilterColumns(query.tableName, query.effectiveFilterExpression())) {
+                val tableSchemaResult = resolveTableSchema(query.tableName)
+                val tableSchema = when (tableSchemaResult) {
+                    is PrismResult.Success -> tableSchemaResult.data
+                    is PrismResult.Error -> return@withContext tableSchemaResult
+                } ?: return@withContext PrismResult.Error(
+                    PrismException.QueryException("Table '${query.tableName}' is not available")
+                )
+
+                when (val validation = validateFilterColumns(
+                    tableName = query.tableName,
+                    availableColumns = tableSchema.columns.map { it.columnName }.toSet(),
+                    filterExpression = query.effectiveFilterExpression()
+                )) {
                     null -> Unit
                     is PrismResult.Error -> return@withContext PrismResult.Error(validation.exception)
                     is PrismResult.Success -> Unit
                 }
-                val sqliteQuery = buildChartQuery(query)
+                val sqliteQuery = buildChartQuery(query, columnTypeResolver = tableSchema.columnTypeResolver())
                 logger.debug(TAG, "SQLite query: ${sqliteQuery.sql}")
                 val cursor = database.query(sqliteQuery)
                 val chartData = mapCursorToChartData(cursor, config)
@@ -120,7 +134,7 @@ internal class RoomAnalyticsDataSource(
                     }
                 }
 
-                val sqliteQuery = buildRecordQuery(query)
+                val sqliteQuery = buildRecordQuery(query, columnTypeResolver = tableSchema.columnTypeResolver())
                 logger.debug(TAG, "SQLite records query: ${sqliteQuery.sql}")
                 val page = database.query(sqliteQuery).use { cursor ->
                     mapCursorToRecordTablePage(cursor, query.limit, query.offset)
@@ -138,7 +152,10 @@ internal class RoomAnalyticsDataSource(
     /**
      * Builds a parameterized SQLite query from a [ChartQuery].
      */
-    private fun buildChartQuery(query: ChartQuery): SupportSQLiteQuery {
+    private fun buildChartQuery(
+        query: ChartQuery,
+        columnTypeResolver: (String) -> PrismColumnType?
+    ): SupportSQLiteQuery {
         val args = mutableListOf<Any>()
         val sb = StringBuilder("SELECT ")
 
@@ -158,7 +175,10 @@ internal class RoomAnalyticsDataSource(
 
         // WHERE clause
         query.effectiveFilterExpression()?.let { filterExpression ->
-            val fragment = filterExpression.toSqlFilterFragment { name -> "\"${name.replace("\"", "\"\"")}\"" }
+            val fragment = filterExpression.toSqlFilterFragment(
+                quoteIdentifier = { name -> "\"${name.replace("\"", "\"\"")}\"" },
+                columnTypeResolver = columnTypeResolver
+            )
             sb.append(" WHERE ")
             sb.append(fragment.sql)
             args.addAll(fragment.args)
@@ -223,7 +243,10 @@ internal class RoomAnalyticsDataSource(
         )
     }
 
-    private fun buildRecordQuery(query: RecordQuery): SupportSQLiteQuery {
+    private fun buildRecordQuery(
+        query: RecordQuery,
+        columnTypeResolver: (String) -> PrismColumnType?
+    ): SupportSQLiteQuery {
         val args = mutableListOf<Any>()
         val sql = StringBuilder()
 
@@ -236,7 +259,7 @@ internal class RoomAnalyticsDataSource(
         sql.append("SELECT $selectClause FROM ${quoteIdentifier(query.tableName)}")
 
         query.effectiveFilterExpression()?.let { filterExpression ->
-            val fragment = filterExpression.toSqlFilterFragment(::quoteIdentifier)
+            val fragment = filterExpression.toSqlFilterFragment(::quoteIdentifier, columnTypeResolver)
             sql.append(" WHERE ")
             sql.append(fragment.sql)
             args.addAll(fragment.args)
@@ -268,26 +291,6 @@ internal class RoomAnalyticsDataSource(
         } else {
             null
         }
-    }
-
-    private suspend fun validateFilterColumns(
-        tableName: String,
-        filterExpression: FilterExpression?
-    ): PrismResult<Unit>? {
-        if (filterExpression == null) return null
-        val tableSchemaResult = resolveTableSchema(tableName)
-        val tableSchema = when (tableSchemaResult) {
-            is PrismResult.Success -> tableSchemaResult.data
-            is PrismResult.Error -> return tableSchemaResult
-        } ?: return PrismResult.Error(
-            PrismException.QueryException("Table '${tableName}' is not available")
-        )
-
-        return validateFilterColumns(
-            tableName = tableName,
-            availableColumns = tableSchema.columns.map { it.columnName }.toSet(),
-            filterExpression = filterExpression
-        )
     }
 
     private fun collectFilterColumns(expression: FilterExpression): Sequence<String> = when (expression) {
@@ -343,6 +346,11 @@ internal class RoomAnalyticsDataSource(
     }
 
     private fun quoteIdentifier(name: String): String = "\"${name.replace("\"", "\"\"")}\""
+
+    private fun TableSchema.columnTypeResolver(): (String) -> PrismColumnType? {
+        val typeByColumn = columns.associate { it.columnName to it.type }
+        return { columnName -> typeByColumn[columnName] }
+    }
 
     private companion object {
         const val TAG = "RoomAnalyticsDataSource"

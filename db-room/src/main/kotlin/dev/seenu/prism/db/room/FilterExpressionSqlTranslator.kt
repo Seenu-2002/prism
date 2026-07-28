@@ -1,5 +1,6 @@
 package dev.seenu.prism.db.room
 
+import dev.seenu.prism.core.annotations.PrismColumnType
 import dev.seenu.prism.core.query.ChartQuery
 import dev.seenu.prism.core.query.Filter
 import dev.seenu.prism.core.query.FilterExpression
@@ -36,25 +37,19 @@ internal fun RecordQuery.effectiveFilterExpression(): FilterExpression? =
  * Nested groups are preserved with parentheses so `AND`/`OR` precedence stays intact.
  *
  * @param quoteIdentifier Function used to quote column names for the target SQL dialect.
+ * @param columnTypeResolver Resolves Prism column types for filter columns.
  * @throws IllegalArgumentException if the tree contains an empty group.
  */
 internal fun FilterExpression.toSqlFilterFragment(
-    quoteIdentifier: (String) -> String
+    quoteIdentifier: (String) -> String,
+    columnTypeResolver: (String) -> PrismColumnType?
 ): SqlFilterFragment {
     return when (this) {
-        is Filter -> SqlFilterFragment(
-            sql = buildFilterClause(this, quoteIdentifier),
-            args = when (operator) {
-                FilterOperator.IS_NULL, FilterOperator.IS_NOT_NULL -> emptyList()
-                FilterOperator.CONTAINS, FilterOperator.NOT_CONTAINS ->
-                    listOf("%${escapeLikeValue(value)}%")
-                else -> listOf(value)
-            }
-        )
+        is Filter -> buildFilterFragment(this, quoteIdentifier, columnTypeResolver)
 
         is FilterGroup -> {
             require(children.isNotEmpty()) { "Filter group must contain at least one child" }
-            val childFragments = children.map { it.toSqlFilterFragment(quoteIdentifier) }
+            val childFragments = children.map { it.toSqlFilterFragment(quoteIdentifier, columnTypeResolver) }
             val joinedSql = childFragments.joinToString(" ${operator.sqlKeyword()} ") { it.sql }
             SqlFilterFragment(
                 sql = "($joinedSql)",
@@ -64,19 +59,53 @@ internal fun FilterExpression.toSqlFilterFragment(
     }
 }
 
-private fun buildFilterClause(filter: Filter, quoteIdentifier: (String) -> String): String {
+private fun buildFilterFragment(
+    filter: Filter,
+    quoteIdentifier: (String) -> String,
+    columnTypeResolver: (String) -> PrismColumnType?
+): SqlFilterFragment {
     val column = quoteIdentifier(filter.column)
+    if (columnTypeResolver(filter.column) == PrismColumnType.DATE) {
+        val dayStartMillis = filter.value.toLongOrNull()
+        if (dayStartMillis != null) {
+            val nextDayStartMillis = dayStartMillis + MILLIS_PER_DAY
+            when (filter.operator) {
+                FilterOperator.EQUALS -> {
+                    return SqlFilterFragment(
+                        sql = "($column >= ? AND $column < ?)",
+                        args = listOf(dayStartMillis, nextDayStartMillis)
+                    )
+                }
+
+                FilterOperator.NOT_EQUALS -> {
+                    return SqlFilterFragment(
+                        sql = "($column < ? OR $column >= ?)",
+                        args = listOf(dayStartMillis, nextDayStartMillis)
+                    )
+                }
+
+                else -> Unit
+            }
+        }
+    }
+
     return when (filter.operator) {
-        FilterOperator.EQUALS -> "$column = ?"
-        FilterOperator.NOT_EQUALS -> "$column != ?"
-        FilterOperator.GREATER_THAN -> "$column > ?"
-        FilterOperator.GREATER_THAN_OR_EQUAL -> "$column >= ?"
-        FilterOperator.LESS_THAN -> "$column < ?"
-        FilterOperator.LESS_THAN_OR_EQUAL -> "$column <= ?"
-        FilterOperator.CONTAINS -> "$column LIKE ? ESCAPE '\\'"
-        FilterOperator.NOT_CONTAINS -> "$column NOT LIKE ? ESCAPE '\\'"
-        FilterOperator.IS_NULL -> "$column IS NULL"
-        FilterOperator.IS_NOT_NULL -> "$column IS NOT NULL"
+        FilterOperator.EQUALS -> SqlFilterFragment("$column = ?", listOf(filter.value))
+        FilterOperator.NOT_EQUALS -> SqlFilterFragment("$column != ?", listOf(filter.value))
+        FilterOperator.GREATER_THAN -> SqlFilterFragment("$column > ?", listOf(filter.value))
+        FilterOperator.GREATER_THAN_OR_EQUAL -> SqlFilterFragment("$column >= ?", listOf(filter.value))
+        FilterOperator.LESS_THAN -> SqlFilterFragment("$column < ?", listOf(filter.value))
+        FilterOperator.LESS_THAN_OR_EQUAL -> SqlFilterFragment("$column <= ?", listOf(filter.value))
+        FilterOperator.CONTAINS -> SqlFilterFragment(
+            "$column LIKE ? ESCAPE '\\'",
+            listOf("%${escapeLikeValue(filter.value)}%")
+        )
+        FilterOperator.NOT_CONTAINS -> SqlFilterFragment(
+            "$column NOT LIKE ? ESCAPE '\\'",
+            listOf("%${escapeLikeValue(filter.value)}%")
+        )
+        FilterOperator.IS_NULL -> SqlFilterFragment("$column IS NULL", emptyList())
+        FilterOperator.IS_NOT_NULL -> SqlFilterFragment("$column IS NOT NULL", emptyList())
     }
 }
 
@@ -89,3 +118,5 @@ private fun escapeLikeValue(value: String): String = value
     .replace("\\", "\\\\")
     .replace("%", "\\%")
     .replace("_", "\\_")
+
+private const val MILLIS_PER_DAY = 86_400_000L

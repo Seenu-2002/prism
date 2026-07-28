@@ -2,8 +2,12 @@ package dev.seenu.prism.db.room
 
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import dev.seenu.prism.core.annotations.PrismColumnType
+import dev.seenu.prism.core.contracts.SchemaProvider
 import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartType
+import dev.seenu.prism.core.model.ColumnSchema
+import dev.seenu.prism.core.model.TableSchema
 import dev.seenu.prism.core.query.Aggregation
 import dev.seenu.prism.core.query.Filter
 import dev.seenu.prism.core.query.FilterGroup
@@ -53,16 +57,14 @@ class RoomAnalyticsDataSourceFilterExpressionTest {
                 "title" TEXT NOT NULL,
                 "category" TEXT NOT NULL,
                 "amount" INTEGER NOT NULL,
-                "note" TEXT
+                "note" TEXT,
+                "created_at" INTEGER
             )
             """.trimIndent()
         )
         seedData(database)
 
-        val schemaProvider = RoomSchemaProvider(
-            database = database,
-            registeredTables = setOf("expenses")
-        )
+        val schemaProvider = createTestSchemaProvider()
         dataSource = RoomAnalyticsDataSource(
             database = database,
             schemaProvider = schemaProvider
@@ -126,21 +128,79 @@ class RoomAnalyticsDataSourceFilterExpressionTest {
         assertEquals("1", page.rows.first()["id"])
     }
 
+    @Test
+    fun queryRecords_dateEquals_matchesRowsAcrossWholeDay() = runTest {
+        val query = RecordQuery(
+            tableName = "expenses",
+            selectedColumns = listOf("id", "created_at"),
+            filters = listOf(Filter("created_at", FilterOperator.EQUALS, DAY_START_MILLIS.toString())),
+            sortByColumn = "id",
+            sortAscending = true,
+            limit = 20,
+            offset = 0
+        )
+
+        val result = dataSource.queryRecords(query)
+        val page = (result as PrismResult.Success).data
+
+        assertEquals(listOf("1001", "1002", "1003"), page.rows.map { it["id"] })
+    }
+
+    @Test
+    fun queryRecords_dateNotEquals_excludesRowsAcrossWholeDay() = runTest {
+        val query = RecordQuery(
+            tableName = "expenses",
+            selectedColumns = listOf("id", "created_at"),
+            filters = listOf(Filter("created_at", FilterOperator.NOT_EQUALS, DAY_START_MILLIS.toString())),
+            sortByColumn = "id",
+            sortAscending = true,
+            limit = 20,
+            offset = 0
+        )
+
+        val result = dataSource.queryRecords(query)
+        val page = (result as PrismResult.Success).data
+
+        assertEquals(
+            listOf("1000", "1004"),
+            page.rows.filter { it["id"]?.startsWith("100") == true }.map { it["id"] }
+        )
+    }
+
+    private fun createTestSchemaProvider(): SchemaProvider = object : SchemaProvider {
+        override suspend fun discoverSchema() = PrismResult.Success(
+            listOf(
+                TableSchema(
+                    tableName = "expenses",
+                    displayName = "Expenses",
+                    columns = listOf(
+                        ColumnSchema("id", "Id", PrismColumnType.NUMBER),
+                        ColumnSchema("title", "Title", PrismColumnType.TEXT),
+                        ColumnSchema("category", "Category", PrismColumnType.TEXT),
+                        ColumnSchema("amount", "Amount", PrismColumnType.NUMBER),
+                        ColumnSchema("note", "Note", PrismColumnType.TEXT, nullable = true),
+                        ColumnSchema("created_at", "Created At", PrismColumnType.DATE, nullable = true)
+                    )
+                )
+            )
+        )
+    }
+
     private fun seedData(database: androidx.sqlite.db.SupportSQLiteDatabase) {
         val staticRows = listOf(
-            arrayOf<Any?>(1, "Coffee", "food", 5, null),
-            arrayOf<Any?>(2, "Bus", "travel", 3, "bus commute"),
-            arrayOf<Any?>(3, "Rent", "housing", 950, null),
-            arrayOf<Any?>(4, "special-lunch", "food", 22, "team meal"),
-            arrayOf<Any?>(5, "special-dinner", "food", 48, null),
-            arrayOf<Any?>(6, "Laptop", "work", 1400, "office setup"),
-            arrayOf<Any?>(7, "percent%value", "food", 12, "wildcard percent"),
-            arrayOf<Any?>(8, "under_score", "travel", 18, "wildcard underscore"),
-            arrayOf<Any?>(9, "plain title", "food", 20, "plain note")
+            arrayOf<Any?>(1, "Coffee", "food", 5, null, null),
+            arrayOf<Any?>(2, "Bus", "travel", 3, "bus commute", null),
+            arrayOf<Any?>(3, "Rent", "housing", 950, null, null),
+            arrayOf<Any?>(4, "special-lunch", "food", 22, "team meal", null),
+            arrayOf<Any?>(5, "special-dinner", "food", 48, null, null),
+            arrayOf<Any?>(6, "Laptop", "work", 1400, "office setup", null),
+            arrayOf<Any?>(7, "percent%value", "food", 12, "wildcard percent", null),
+            arrayOf<Any?>(8, "under_score", "travel", 18, "wildcard underscore", null),
+            arrayOf<Any?>(9, "plain title", "food", 20, "plain note", null)
         )
         staticRows.forEach {
             database.execSQL(
-                "INSERT INTO \"expenses\"(\"id\", \"title\", \"category\", \"amount\", \"note\") VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO \"expenses\"(\"id\", \"title\", \"category\", \"amount\", \"note\", \"created_at\") VALUES (?, ?, ?, ?, ?, ?)",
                 it
             )
         }
@@ -148,10 +208,29 @@ class RoomAnalyticsDataSourceFilterExpressionTest {
         var id = 10
         repeat(114) { index ->
             database.execSQL(
-                "INSERT INTO \"expenses\"(\"id\", \"title\", \"category\", \"amount\", \"note\") VALUES (?, ?, ?, ?, ?)",
-                arrayOf<Any?>(id, "bulk-$id", if (index % 2 == 0) "food" else "travel", 10 + index, null)
+                "INSERT INTO \"expenses\"(\"id\", \"title\", \"category\", \"amount\", \"note\", \"created_at\") VALUES (?, ?, ?, ?, ?, ?)",
+                arrayOf<Any?>(id, "bulk-$id", if (index % 2 == 0) "food" else "travel", 10 + index, null, null)
             )
             id += 1
         }
+
+        val dateRows = listOf(
+            arrayOf<Any?>(1000, "before-day", "date-test", 1, null, DAY_START_MILLIS - 1),
+            arrayOf<Any?>(1001, "day-start", "date-test", 1, null, DAY_START_MILLIS),
+            arrayOf<Any?>(1002, "mid-day", "date-test", 1, null, DAY_START_MILLIS + 12 * 60 * 60 * 1000L),
+            arrayOf<Any?>(1003, "day-end-minus-one", "date-test", 1, null, NEXT_DAY_START_MILLIS - 1),
+            arrayOf<Any?>(1004, "next-day-start", "date-test", 1, null, NEXT_DAY_START_MILLIS)
+        )
+        dateRows.forEach {
+            database.execSQL(
+                "INSERT INTO \"expenses\"(\"id\", \"title\", \"category\", \"amount\", \"note\", \"created_at\") VALUES (?, ?, ?, ?, ?, ?)",
+                it
+            )
+        }
+    }
+
+    private companion object {
+        const val DAY_START_MILLIS = 1_735_689_600_000L
+        const val NEXT_DAY_START_MILLIS = DAY_START_MILLIS + 86_400_000L
     }
 }
