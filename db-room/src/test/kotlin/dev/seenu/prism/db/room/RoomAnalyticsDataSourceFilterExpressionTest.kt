@@ -24,15 +24,21 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
 class RoomAnalyticsDataSourceFilterExpressionTest {
 
     private lateinit var openHelper: SupportSQLiteOpenHelper
     private lateinit var dataSource: RoomAnalyticsDataSource
+    private lateinit var originalTimeZone: TimeZone
 
     @Before
     fun setup() {
+        originalTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone(TEST_ZONE_ID))
         val callback = object : SupportSQLiteOpenHelper.Callback(1) {
             override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) = Unit
             override fun onUpgrade(
@@ -74,6 +80,7 @@ class RoomAnalyticsDataSourceFilterExpressionTest {
     @After
     fun teardown() {
         openHelper.close()
+        TimeZone.setDefault(originalTimeZone)
     }
 
     @Test
@@ -133,7 +140,7 @@ class RoomAnalyticsDataSourceFilterExpressionTest {
         val query = RecordQuery(
             tableName = "expenses",
             selectedColumns = listOf("id", "created_at"),
-            filters = listOf(Filter("created_at", FilterOperator.EQUALS, DAY_START_MILLIS.toString())),
+            filters = listOf(Filter("created_at", FilterOperator.EQUALS, dayStartMillis().toString())),
             sortByColumn = "id",
             sortAscending = true,
             limit = 20,
@@ -151,7 +158,7 @@ class RoomAnalyticsDataSourceFilterExpressionTest {
         val query = RecordQuery(
             tableName = "expenses",
             selectedColumns = listOf("id", "created_at"),
-            filters = listOf(Filter("created_at", FilterOperator.NOT_EQUALS, DAY_START_MILLIS.toString())),
+            filters = listOf(Filter("created_at", FilterOperator.NOT_EQUALS, dayStartMillis().toString())),
             sortByColumn = "id",
             sortAscending = true,
             limit = 20,
@@ -162,9 +169,57 @@ class RoomAnalyticsDataSourceFilterExpressionTest {
         val page = (result as PrismResult.Success).data
 
         assertEquals(
-            listOf("1000", "1004"),
+            listOf("1000", "1004", "1005"),
             page.rows.filter { it["id"]?.startsWith("100") == true }.map { it["id"] }
         )
+    }
+
+    @Test
+    fun executeQuery_dateEquals_matchesRowsAcrossWholeLocalDay() = runTest {
+        val config = ChartConfig(
+            id = "chart-date-equals",
+            title = "Date Equals",
+            chartType = ChartType.BAR,
+            tableName = "expenses",
+            xAxisColumn = "category",
+            yAxisColumn = "amount",
+            aggregation = Aggregation.COUNT,
+            filters = listOf(
+                Filter("category", FilterOperator.EQUALS, "date-test"),
+                Filter("created_at", FilterOperator.EQUALS, dayStartMillis().toString())
+            )
+        )
+
+        val result = dataSource.executeQuery(config)
+        val chartData = (result as PrismResult.Success).data
+
+        assertEquals(1, chartData.dataPoints.size)
+        assertEquals("date-test", chartData.dataPoints.first().label)
+        assertEquals(3.0, chartData.dataPoints.first().value, 0.0)
+    }
+
+    @Test
+    fun executeQuery_dateNotEquals_excludesRowsAcrossWholeLocalDay() = runTest {
+        val config = ChartConfig(
+            id = "chart-date-not-equals",
+            title = "Date Not Equals",
+            chartType = ChartType.BAR,
+            tableName = "expenses",
+            xAxisColumn = "category",
+            yAxisColumn = "amount",
+            aggregation = Aggregation.COUNT,
+            filters = listOf(
+                Filter("category", FilterOperator.EQUALS, "date-test"),
+                Filter("created_at", FilterOperator.NOT_EQUALS, dayStartMillis().toString())
+            )
+        )
+
+        val result = dataSource.executeQuery(config)
+        val chartData = (result as PrismResult.Success).data
+
+        assertEquals(1, chartData.dataPoints.size)
+        assertEquals("date-test", chartData.dataPoints.first().label)
+        assertEquals(3.0, chartData.dataPoints.first().value, 0.0)
     }
 
     private fun createTestSchemaProvider(): SchemaProvider = object : SchemaProvider {
@@ -214,12 +269,15 @@ class RoomAnalyticsDataSourceFilterExpressionTest {
             id += 1
         }
 
+        val dayStartMillis = dayStartMillis()
+        val nextDayStartMillis = nextDayStartMillis()
         val dateRows = listOf(
-            arrayOf<Any?>(1000, "before-day", "date-test", 1, null, DAY_START_MILLIS - 1),
-            arrayOf<Any?>(1001, "day-start", "date-test", 1, null, DAY_START_MILLIS),
-            arrayOf<Any?>(1002, "mid-day", "date-test", 1, null, DAY_START_MILLIS + 12 * 60 * 60 * 1000L),
-            arrayOf<Any?>(1003, "day-end-minus-one", "date-test", 1, null, NEXT_DAY_START_MILLIS - 1),
-            arrayOf<Any?>(1004, "next-day-start", "date-test", 1, null, NEXT_DAY_START_MILLIS)
+            arrayOf<Any?>(1000, "before-day", "date-test", 1, null, dayStartMillis - 1),
+            arrayOf<Any?>(1001, "day-start", "date-test", 1, null, dayStartMillis),
+            arrayOf<Any?>(1002, "mid-day", "date-test", 1, null, dayStartMillis + 12 * 60 * 60 * 1000L),
+            arrayOf<Any?>(1003, "day-end-minus-one", "date-test", 1, null, nextDayStartMillis - 1),
+            arrayOf<Any?>(1004, "next-day-start", "date-test", 1, null, nextDayStartMillis),
+            arrayOf<Any?>(1005, "next-day-plus-thirty-minutes", "date-test", 1, null, nextDayStartMillis + 30 * 60 * 1000L)
         )
         dateRows.forEach {
             database.execSQL(
@@ -229,8 +287,23 @@ class RoomAnalyticsDataSourceFilterExpressionTest {
         }
     }
 
+    private fun dayStartMillis(): Long {
+        return TEST_LOCAL_DATE
+            .atStartOfDay(TEST_ZONE_ID)
+            .toInstant()
+            .toEpochMilli()
+    }
+
+    private fun nextDayStartMillis(): Long {
+        return TEST_LOCAL_DATE
+            .plusDays(1)
+            .atStartOfDay(TEST_ZONE_ID)
+            .toInstant()
+            .toEpochMilli()
+    }
+
     private companion object {
-        const val DAY_START_MILLIS = 1_735_689_600_000L
-        const val NEXT_DAY_START_MILLIS = DAY_START_MILLIS + 86_400_000L
+        val TEST_ZONE_ID: ZoneId = ZoneId.of("America/New_York")
+        val TEST_LOCAL_DATE: LocalDate = LocalDate.of(2025, 3, 9)
     }
 }

@@ -8,6 +8,8 @@ import dev.seenu.prism.core.query.FilterGroup
 import dev.seenu.prism.core.query.FilterGroupOperator
 import dev.seenu.prism.core.query.FilterOperator
 import dev.seenu.prism.core.query.RecordQuery
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * SQL fragment produced from a canonical [FilterExpression].
@@ -67,8 +69,8 @@ private fun buildFilterFragment(
     val column = quoteIdentifier(filter.column)
     if (columnTypeResolver(filter.column) == PrismColumnType.DATE) {
         val dayStartMillis = filter.value.toLongOrNull()
-        if (dayStartMillis != null) {
-            val nextDayStartMillis = dayStartMillis + MILLIS_PER_DAY
+        val nextDayStartMillis = dayStartMillis?.nextLocalDayStartMillis()
+        if (dayStartMillis != null && nextDayStartMillis != null) {
             when (filter.operator) {
                 FilterOperator.EQUALS -> {
                     return SqlFilterFragment(
@@ -119,4 +121,10 @@ private fun escapeLikeValue(value: String): String = value
     .replace("%", "\\%")
     .replace("_", "\\_")
 
-private const val MILLIS_PER_DAY = 86_400_000L
+private fun Long.nextLocalDayStartMillis(): Long? {
+    val zoneId = ZoneId.systemDefault()
+    return runCatching {
+        val localDate = Instant.ofEpochMilli(this).atZone(zoneId).toLocalDate()
+        localDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+    }.getOrNull()
+}
