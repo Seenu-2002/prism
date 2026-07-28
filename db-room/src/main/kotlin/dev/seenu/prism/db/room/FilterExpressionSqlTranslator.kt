@@ -77,6 +77,15 @@ private fun buildFilterFragment(
             ?: throw IllegalArgumentException(
                 "Invalid DATE filter value for '${filter.column}': expected epoch millis day-start, was '${filter.value}'"
             )
+        val canonicalDayStartMillis = dayStartMillis.localDayStartMillis()
+            ?: throw IllegalArgumentException(
+                "Invalid DATE filter value for '${filter.column}': unable to canonicalize '$dayStartMillis' to local day-start"
+            )
+        if (dayStartMillis != canonicalDayStartMillis) {
+            throw IllegalArgumentException(
+                "Invalid DATE filter value for '${filter.column}': expected local day-start epoch millis in system timezone, was '$dayStartMillis'"
+            )
+        }
         val nextDayStartMillis = dayStartMillis.nextLocalDayStartMillis()
             ?: throw IllegalArgumentException(
                 "Invalid DATE filter value for '${filter.column}': unable to compute next day start from '$dayStartMillis'"
@@ -141,5 +150,17 @@ private fun Long.nextLocalDayStartMillis(): Long? {
     return runCatching {
         val localDate = Instant.ofEpochMilli(this).atZone(zoneId).toLocalDate()
         localDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+    }.getOrNull()
+}
+
+private fun Long.localDayStartMillis(): Long? {
+    val zoneId = ZoneId.systemDefault()
+    return runCatching {
+        Instant.ofEpochMilli(this)
+            .atZone(zoneId)
+            .toLocalDate()
+            .atStartOfDay(zoneId)
+            .toInstant()
+            .toEpochMilli()
     }.getOrNull()
 }

@@ -195,6 +195,50 @@ class RoomAnalyticsDataSourceFilterExpressionTest {
     }
 
     @Test
+    fun queryRecords_dateEquals_withNonCanonicalEpochMillis_returnsError() = runTest {
+        val query = RecordQuery(
+            tableName = "expenses",
+            selectedColumns = listOf("id", "created_at"),
+            filters = listOf(
+                Filter("created_at", FilterOperator.EQUALS, (dayStartMillis() + 1).toString())
+            ),
+            sortByColumn = "id",
+            sortAscending = true,
+            limit = 20,
+            offset = 0
+        )
+
+        val result = dataSource.queryRecords(query)
+
+        assertTrue(result is PrismResult.Error)
+        assertTrue(
+            (result as PrismResult.Error).exception.message?.contains("expected local day-start epoch millis") == true
+        )
+    }
+
+    @Test
+    fun queryRecords_dateNotEquals_withNonCanonicalEpochMillis_returnsError() = runTest {
+        val query = RecordQuery(
+            tableName = "expenses",
+            selectedColumns = listOf("id", "created_at"),
+            filters = listOf(
+                Filter("created_at", FilterOperator.NOT_EQUALS, (dayStartMillis() + 1).toString())
+            ),
+            sortByColumn = "id",
+            sortAscending = true,
+            limit = 20,
+            offset = 0
+        )
+
+        val result = dataSource.queryRecords(query)
+
+        assertTrue(result is PrismResult.Error)
+        assertTrue(
+            (result as PrismResult.Error).exception.message?.contains("expected local day-start epoch millis") == true
+        )
+    }
+
+    @Test
     fun executeQuery_dateEquals_matchesRowsAcrossWholeLocalDay() = runTest {
         val config = ChartConfig(
             id = "chart-date-equals",
@@ -216,6 +260,30 @@ class RoomAnalyticsDataSourceFilterExpressionTest {
         assertEquals(1, chartData.dataPoints.size)
         assertEquals("date-test", chartData.dataPoints.first().label)
         assertEquals(3.0, chartData.dataPoints.first().value, 0.0)
+    }
+
+    @Test
+    fun executeQuery_dateEquals_withNonCanonicalEpochMillis_returnsError() = runTest {
+        val config = ChartConfig(
+            id = "chart-date-equals-invalid-canonical",
+            title = "Date Equals Invalid Canonical",
+            chartType = ChartType.BAR,
+            tableName = "expenses",
+            xAxisColumn = "category",
+            yAxisColumn = "amount",
+            aggregation = Aggregation.COUNT,
+            filters = listOf(
+                Filter("category", FilterOperator.EQUALS, "date-test"),
+                Filter("created_at", FilterOperator.EQUALS, (dayStartMillis() + 1).toString())
+            )
+        )
+
+        val result = dataSource.executeQuery(config)
+
+        assertTrue(result is PrismResult.Error)
+        assertTrue(
+            (result as PrismResult.Error).exception.message?.contains("expected local day-start epoch millis") == true
+        )
     }
 
     @Test
