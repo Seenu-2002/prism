@@ -37,10 +37,13 @@ internal fun RecordQuery.effectiveFilterExpression(): FilterExpression? =
  * Builds a parameterized SQL fragment for a canonical [FilterExpression].
  *
  * Nested groups are preserved with parentheses so `AND`/`OR` precedence stays intact.
+ * DATE `EQUALS`/`NOT_EQUALS` filters are translated to local day ranges using
+ * [ZoneId.systemDefault] so query behavior stays aligned with UI-side DATE canonicalization.
  *
  * @param quoteIdentifier Function used to quote column names for the target SQL dialect.
  * @param columnTypeResolver Resolves Prism column types for filter columns.
  * @throws IllegalArgumentException if the tree contains an empty group.
+ * @throws IllegalArgumentException if a DATE `EQUALS`/`NOT_EQUALS` value is not a valid epoch-millis day start.
  */
 internal fun FilterExpression.toSqlFilterFragment(
     quoteIdentifier: (String) -> String,
@@ -67,27 +70,34 @@ private fun buildFilterFragment(
     columnTypeResolver: (String) -> PrismColumnType?
 ): SqlFilterFragment {
     val column = quoteIdentifier(filter.column)
-    if (columnTypeResolver(filter.column) == PrismColumnType.DATE) {
+    if (columnTypeResolver(filter.column) == PrismColumnType.DATE &&
+        (filter.operator == FilterOperator.EQUALS || filter.operator == FilterOperator.NOT_EQUALS)
+    ) {
         val dayStartMillis = filter.value.toLongOrNull()
-        val nextDayStartMillis = dayStartMillis?.nextLocalDayStartMillis()
-        if (dayStartMillis != null && nextDayStartMillis != null) {
-            when (filter.operator) {
-                FilterOperator.EQUALS -> {
-                    return SqlFilterFragment(
-                        sql = "($column >= ? AND $column < ?)",
-                        args = listOf(dayStartMillis, nextDayStartMillis)
-                    )
-                }
+            ?: throw IllegalArgumentException(
+                "Invalid DATE filter value for '${filter.column}': expected epoch millis day-start, was '${filter.value}'"
+            )
+        val nextDayStartMillis = dayStartMillis.nextLocalDayStartMillis()
+            ?: throw IllegalArgumentException(
+                "Invalid DATE filter value for '${filter.column}': unable to compute next day start from '$dayStartMillis'"
+            )
 
-                FilterOperator.NOT_EQUALS -> {
-                    return SqlFilterFragment(
-                        sql = "($column < ? OR $column >= ?)",
-                        args = listOf(dayStartMillis, nextDayStartMillis)
-                    )
-                }
-
-                else -> Unit
+        when (filter.operator) {
+            FilterOperator.EQUALS -> {
+                return SqlFilterFragment(
+                    sql = "($column >= ? AND $column < ?)",
+                    args = listOf(dayStartMillis, nextDayStartMillis)
+                )
             }
+
+            FilterOperator.NOT_EQUALS -> {
+                return SqlFilterFragment(
+                    sql = "($column < ? OR $column >= ?)",
+                    args = listOf(dayStartMillis, nextDayStartMillis)
+                )
+            }
+
+            else -> Unit
         }
     }
 
@@ -121,6 +131,11 @@ private fun escapeLikeValue(value: String): String = value
     .replace("%", "\\%")
     .replace("_", "\\_")
 
+/**
+ * Computes the start of the next local day for an epoch-millis day-start value.
+ *
+ * Uses [ZoneId.systemDefault] to keep DATE filter range translation aligned with UI canonicalization.
+ */
 private fun Long.nextLocalDayStartMillis(): Long? {
     val zoneId = ZoneId.systemDefault()
     return runCatching {

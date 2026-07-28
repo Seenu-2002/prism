@@ -175,6 +175,26 @@ class RoomAnalyticsDataSourceFilterExpressionTest {
     }
 
     @Test
+    fun queryRecords_dateEquals_withInvalidEpochMillis_returnsError() = runTest {
+        val query = RecordQuery(
+            tableName = "expenses",
+            selectedColumns = listOf("id", "created_at"),
+            filters = listOf(Filter("created_at", FilterOperator.EQUALS, "not-a-millis")),
+            sortByColumn = "id",
+            sortAscending = true,
+            limit = 20,
+            offset = 0
+        )
+
+        val result = dataSource.queryRecords(query)
+
+        assertTrue(result is PrismResult.Error)
+        assertTrue(
+            (result as PrismResult.Error).exception.message?.contains("Invalid DATE filter value") == true
+        )
+    }
+
+    @Test
     fun executeQuery_dateEquals_matchesRowsAcrossWholeLocalDay() = runTest {
         val config = ChartConfig(
             id = "chart-date-equals",
