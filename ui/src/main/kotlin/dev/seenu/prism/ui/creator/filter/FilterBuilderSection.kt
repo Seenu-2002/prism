@@ -1,6 +1,8 @@
 package dev.seenu.prism.ui.creator.filter
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,12 +17,15 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,13 +37,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import dev.seenu.prism.core.model.ColumnSchema
 import dev.seenu.prism.core.query.Filter
 import dev.seenu.prism.core.query.FilterExpression
 import dev.seenu.prism.core.query.FilterGroup
 import dev.seenu.prism.core.query.FilterGroupOperator
 import dev.seenu.prism.core.query.FilterOperator
+import dev.seenu.prism.core.annotations.PrismColumnType
 
 /**
  * Stateless nested AND/OR filter builder for the chart creator.
@@ -270,19 +281,150 @@ private fun FilterRuleRow(
             }
 
             if (needsValue) {
-                OutlinedTextField(
-                    value = rule.value,
-                    onValueChange = { onAction(FilterDraftAction.UpdateRule(path, rule.copy(value = it))) },
-                    placeholder = { Text("Value") },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                when (selectedColumn?.type) {
+                    PrismColumnType.NUMBER -> {
+                        OutlinedTextField(
+                            value = rule.value,
+                            onValueChange = { onAction(FilterDraftAction.UpdateRule(path, rule.copy(value = it))) },
+                            placeholder = { Text("Value") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    PrismColumnType.DATE -> {
+                        DateValueInput(
+                            value = rule.value,
+                            onValueSelected = { selected ->
+                                onAction(FilterDraftAction.UpdateRule(path, rule.copy(value = selected)))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    PrismColumnType.BOOLEAN -> {
+                        BooleanValueInput(
+                            value = rule.value,
+                            onValueSelected = { selected ->
+                                onAction(FilterDraftAction.UpdateRule(path, rule.copy(value = selected)))
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    PrismColumnType.TEXT, PrismColumnType.AUTO, null -> {
+                        OutlinedTextField(
+                            value = rule.value,
+                            onValueChange = { onAction(FilterDraftAction.UpdateRule(path, rule.copy(value = it))) },
+                            placeholder = { Text("Value") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                            textStyle = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             }
 
             errorMessageAt(path, validation)?.let { message ->
                 Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BooleanValueInput(
+    value: String,
+    onValueSelected: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        modifier = modifier
+    ) {
+        CompactDropdownAnchor(
+            label = booleanDisplayLabel(value),
+            hint = "Select value",
+            expanded = expanded,
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text("True") },
+                onClick = {
+                    expanded = false
+                    onValueSelected("true")
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("False") },
+                onClick = {
+                    expanded = false
+                    onValueSelected("false")
+                }
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateValueInput(
+    value: String,
+    onValueSelected: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var openDialog by remember { mutableStateOf(false) }
+    val selectedDate = value.toDisplayDateOrNull()
+    val selectedDateMillis = selectedDate
+        ?.atStartOfDay(ZoneId.systemDefault())
+        ?.toInstant()
+        ?.toEpochMilli()
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDateMillis)
+
+    CompactDropdownAnchor(
+        label = selectedDate?.format(DateTimeFormatter.ISO_LOCAL_DATE) ?: "Pick date",
+        hint = "Pick date",
+        expanded = openDialog,
+        onClick = { openDialog = true },
+        modifier = modifier
+    )
+
+    if (openDialog) {
+        DatePickerDialog(
+            onDismissRequest = { openDialog = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val millis = datePickerState.selectedDateMillis
+                        if (millis != null) {
+                            val selected = Instant.ofEpochMilli(millis)
+                                .atZone(ZoneId.systemDefault())
+                                .toLocalDate()
+                                .format(DateTimeFormatter.ISO_LOCAL_DATE)
+                            onValueSelected(selected)
+                        }
+                        openDialog = false
+                    }
+                ) {
+                    Text("OK")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { openDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
         }
     }
 }
@@ -297,6 +439,7 @@ private fun CompactDropdownAnchor(
     label: String,
     hint: String,
     expanded: Boolean,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isPlaceholder = label == hint
@@ -308,7 +451,11 @@ private fun CompactDropdownAnchor(
         ),
         color = if (expanded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
                 else MaterialTheme.colorScheme.surface,
-        modifier = modifier
+        modifier = if (onClick == null) {
+            modifier
+        } else {
+            modifier.clickable(onClick = onClick)
+        }
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -346,6 +493,21 @@ internal fun operatorDisplayLabel(operator: FilterOperator): String = when (oper
     FilterOperator.NOT_CONTAINS -> "doesn't contain"
     FilterOperator.IS_NULL -> "is empty"
     FilterOperator.IS_NOT_NULL -> "is not empty"
+}
+
+private fun booleanDisplayLabel(value: String): String = when (value.trim().lowercase()) {
+    "true", "1" -> "True"
+    "false", "0" -> "False"
+    else -> "Select value"
+}
+
+private fun String.toDisplayDateOrNull(): LocalDate? {
+    val trimmed = trim()
+    if (trimmed.isBlank()) return null
+    trimmed.toLongOrNull()?.let { millis ->
+        return Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+    }
+    return runCatching { LocalDate.parse(trimmed) }.getOrNull()
 }
 
 /**

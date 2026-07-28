@@ -2,7 +2,9 @@ package dev.seenu.prism.ui.creator
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -44,7 +46,9 @@ class PrismChartFilterEditorScreenTest {
         displayName = "Transactions",
         columns = listOf(
             ColumnSchema("category", "Category", PrismColumnType.TEXT),
-            ColumnSchema("amount", "Amount", PrismColumnType.NUMBER)
+            ColumnSchema("amount", "Amount", PrismColumnType.NUMBER),
+            ColumnSchema("createdAt", "Created At", PrismColumnType.DATE),
+            ColumnSchema("isRefund", "Is Refund", PrismColumnType.BOOLEAN)
         )
     )
 
@@ -192,5 +196,62 @@ class PrismChartFilterEditorScreenTest {
         rule.waitForIdle()
 
         rule.onNodeWithText("Select a table first to configure filters.").assertExists()
+    }
+
+    @Test
+    fun filterEditorScreen_usesDatePickerInput_forDateColumn() {
+        val viewModel = ChartCreatorViewModel()
+        viewModel.selectTable(table)
+        viewModel.onFilterAction(FilterDraftAction.AddRule("root"))
+        viewModel.onFilterAction(
+            FilterDraftAction.UpdateRule(
+                "root/0",
+                Filter("createdAt", FilterOperator.EQUALS, "")
+            )
+        )
+
+        rule.setContent {
+            MaterialTheme {
+                PrismChartFilterEditorScreen(
+                    onBack = {},
+                    viewModel = viewModel
+                )
+            }
+        }
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Pick date").assertExists()
+        rule.onAllNodesWithText("Value", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun filterEditorScreen_usesBooleanDropdown_forBooleanColumn() {
+        val viewModel = ChartCreatorViewModel()
+        viewModel.selectTable(table)
+        viewModel.onFilterAction(FilterDraftAction.AddRule("root"))
+        viewModel.onFilterAction(
+            FilterDraftAction.UpdateRule(
+                "root/0",
+                Filter("isRefund", FilterOperator.EQUALS, "")
+            )
+        )
+
+        rule.setContent {
+            MaterialTheme {
+                PrismChartFilterEditorScreen(
+                    onBack = {},
+                    viewModel = viewModel
+                )
+            }
+        }
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Select value").performClick()
+        rule.onNodeWithText("True").assertExists()
+        rule.onNodeWithText("False").assertExists()
+        rule.onNodeWithText("True").performClick()
+        rule.waitForIdle()
+
+        rule.onAllNodesWithText("True", useUnmergedTree = true).assertCountEquals(1)
     }
 }

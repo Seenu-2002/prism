@@ -145,6 +145,7 @@ private fun escapeLikeValue(value: String): String = value
  *
  * Uses [ZoneId.systemDefault] to keep DATE filter range translation aligned with UI canonicalization.
  */
+@Suppress("NewApi")
 private fun Long.nextLocalDayStartMillis(): Long? {
     val zoneId = ZoneId.systemDefault()
     return runCatching {
@@ -153,6 +154,7 @@ private fun Long.nextLocalDayStartMillis(): Long? {
     }.getOrNull()
 }
 
+@Suppress("NewApi")
 private fun Long.localDayStartMillis(): Long? {
     val zoneId = ZoneId.systemDefault()
     return runCatching {

@@ -317,7 +317,7 @@ internal class RoomAnalyticsDataSource(
 
         val hasMore = rows.size > limit
         if (hasMore) {
-            rows.removeLast()
+            rows.removeAt(rows.size - 1)
         }
 
         return RecordTablePage(
