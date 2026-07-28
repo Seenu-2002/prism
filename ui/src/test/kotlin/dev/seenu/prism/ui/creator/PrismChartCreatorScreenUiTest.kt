@@ -68,7 +68,12 @@ class PrismChartCreatorScreenUiTest {
 
         rule.setContent {
             MaterialTheme {
-                PrismChartCreatorScreen(viewModel = viewModel)
+                PrismChartCreatorScreen(
+                    onSave = {},
+                    onCancel = {},
+                    onEditFilters = {},
+                    viewModel = viewModel
+                )
             }
         }
         rule.waitForIdle()
@@ -85,6 +90,8 @@ class PrismChartCreatorScreenUiTest {
         rule.onNodeWithText("Selected table: Transactions").assertExists()
         rule.onNodeWithText("Selected X-axis: Category").assertExists()
         rule.onNodeWithText("Selected Y-axis: Amount").assertExists()
+        rule.onNodeWithText("Current filters: None").assertExists()
+        rule.onNodeWithText("Add filters").assertExists()
     }
 
     @Test
@@ -93,7 +100,12 @@ class PrismChartCreatorScreenUiTest {
 
         rule.setContent {
             MaterialTheme {
-                PrismChartCreatorScreen(viewModel = viewModel)
+                PrismChartCreatorScreen(
+                    onSave = {},
+                    onCancel = {},
+                    onEditFilters = {},
+                    viewModel = viewModel
+                )
             }
         }
         rule.waitForIdle()

@@ -10,7 +10,10 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.seenu.prism.ui.creator.ChartCreatorViewModel
 import dev.seenu.prism.ui.creator.PrismChartCreatorScreen
+import dev.seenu.prism.ui.creator.PrismFilterEditorScreen
 import dev.seenu.prism.ui.dashboard.PrismDashboardScreen
 import dev.seenu.prism.ui.detail.PrismChartDetailScreen
 import dev.seenu.prism.ui.detail.PrismDrilldownRecordsScreen
@@ -24,6 +27,9 @@ object PrismRoutes {
 
     /** Chart creator screen for building new charts. */
     const val CREATOR = "prism_creator"
+
+    /** Full-screen filter editor for the shared creator session. */
+    const val FILTER_EDITOR = "prism_filter_editor"
 
     /** Chart detail screen for fullscreen viewing and drilldown. */
     const val DETAIL = "prism_detail/{chartId}"
@@ -47,6 +53,9 @@ object PrismRoutes {
     fun drilldown(chartId: String, xAxisValue: String, xAxisIsNull: Boolean = false): String {
         return "prism_drilldown/${encodeRouteArg(chartId)}/${encodeRouteArg(xAxisValue)}/${encodeRouteArg(xAxisIsNull.toString())}"
     }
+
+    /** Builds the route for the full-screen filter editor. */
+    fun filterEditor(): String = FILTER_EDITOR
 
     internal fun encodeRouteArg(value: String): String {
         val encoded = Base64.encodeToString(
@@ -87,6 +96,30 @@ object PrismRoutes {
             navigateToDashboard()
         }
     }
+
+    internal fun finishCreatorSession(
+        popBackStack: () -> Boolean,
+        resetCreatorSession: () -> Unit,
+        navigateToDashboard: () -> Unit
+    ) {
+        if (popBackStack()) {
+            resetCreatorSession()
+        } else {
+            resetCreatorSession()
+            navigateToDashboard()
+        }
+    }
+
+    internal fun recoverFromInvalidFilterEditorEntry(
+        popBackStack: () -> Boolean,
+        resetCreatorSession: () -> Unit,
+        navigateToDashboard: () -> Unit
+    ) {
+        if (!popBackStack()) {
+            resetCreatorSession()
+            navigateToDashboard()
+        }
+    }
 }
 
 /**
@@ -103,6 +136,8 @@ fun PrismNavHost(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
+    val chartCreatorViewModel: ChartCreatorViewModel = viewModel()
+
     NavHost(
         navController = navController,
         startDestination = PrismRoutes.DASHBOARD,
@@ -121,8 +156,45 @@ fun PrismNavHost(
 
         composable(PrismRoutes.CREATOR) {
             PrismChartCreatorScreen(
-                onSave = { navController.popBackStack() },
-                onCancel = { navController.popBackStack() }
+                onSave = {
+                    PrismRoutes.finishCreatorSession(
+                        popBackStack = { navController.popBackStack() },
+                        resetCreatorSession = { chartCreatorViewModel.reset() },
+                        navigateToDashboard = { navController.navigate(PrismRoutes.DASHBOARD) }
+                    )
+                },
+                onCancel = {
+                    PrismRoutes.finishCreatorSession(
+                        popBackStack = { navController.popBackStack() },
+                        resetCreatorSession = { chartCreatorViewModel.reset() },
+                        navigateToDashboard = { navController.navigate(PrismRoutes.DASHBOARD) }
+                    )
+                },
+                onEditFilters = {
+                    navController.navigate(PrismRoutes.filterEditor())
+                },
+                viewModel = chartCreatorViewModel
+            )
+        }
+
+        composable(PrismRoutes.FILTER_EDITOR) {
+            val selectedTable = chartCreatorViewModel.uiState.value.selectedTable
+            if (selectedTable == null) {
+                Log.w(
+                    "PrismNavigation",
+                    "Ignoring filter editor navigation because no table is selected"
+                )
+                PrismRoutes.recoverFromInvalidFilterEditorEntry(
+                    popBackStack = { navController.popBackStack() },
+                    resetCreatorSession = { chartCreatorViewModel.reset() },
+                    navigateToDashboard = { navController.navigate(PrismRoutes.DASHBOARD) }
+                )
+                return@composable
+            }
+
+            PrismFilterEditorScreen(
+                onBack = { navController.popBackStack() },
+                viewModel = chartCreatorViewModel
             )
         }
 

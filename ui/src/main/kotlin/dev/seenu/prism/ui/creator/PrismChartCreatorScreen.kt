@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.seenu.prism.core.Prism
 import dev.seenu.prism.core.model.ChartConfig
@@ -50,7 +51,6 @@ import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.table.PrismTableChart
 import dev.seenu.prism.ui.common.SelectableCardSurface
-import dev.seenu.prism.ui.creator.filter.FilterBuilderSection
 import dev.seenu.prism.ui.creator.filter.FilterTreeValidationState
 import dev.seenu.prism.ui.formatting.ChartDisplayValueFormatterProvider
 import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
@@ -66,6 +66,7 @@ import dev.seenu.prism.ui.theme.LocalPrismChartTheme
  * @param modifier [Modifier] for layout customization.
  * @param onSave Callback when the chart is saved, receiving the [ChartConfig].
  * @param onCancel Callback when the user cancels chart creation.
+ * @param onEditFilters Callback when the user wants to open the full-screen filter editor.
  * @param viewModel The [ChartCreatorViewModel] instance.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,6 +75,7 @@ fun PrismChartCreatorScreen(
     modifier: Modifier = Modifier,
     onSave: (ChartConfig) -> Unit = {},
     onCancel: () -> Unit = {},
+    onEditFilters: () -> Unit,
     viewModel: ChartCreatorViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -93,6 +95,8 @@ fun PrismChartCreatorScreen(
             }
         }
     }
+
+    BackHandler(onBack = onCancel)
 
     LaunchedEffect(
         uiState.chartType,
@@ -259,12 +263,23 @@ fun PrismChartCreatorScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    FilterBuilderSection(
-                        draft = uiState.filterDraft,
-                        columns = selectedTable.columns,
-                        validation = uiState.filterValidation,
-                        onAction = { action -> viewModel.onFilterAction(action) }
+                    Text(
+                        text = "Current filters: ${summarizeFilterDraft(uiState.filterDraft)}",
+                        style = MaterialTheme.typography.bodyMedium
                     )
+                    if (uiState.filterValidation != FilterTreeValidationState.Valid) {
+                        Text(
+                            text = "Fix filter validation issues in the editor before previewing or saving.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onEditFilters,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (uiState.filterDraft == null) "Add filters" else "Edit filters")
+                    }
                 }
             }
 
@@ -412,6 +427,25 @@ fun PrismChartCreatorScreen(
                 }
             }
         }
+    }
+}
+
+private fun summarizeFilterDraft(draft: dev.seenu.prism.core.query.FilterExpression?): String {
+    return when (draft) {
+        null -> "None"
+        is dev.seenu.prism.core.query.Filter -> "1 condition"
+        is dev.seenu.prism.core.query.FilterGroup -> {
+            val ruleCount = countFilterRules(draft)
+            if (ruleCount == 1) "1 condition" else "$ruleCount conditions"
+        }
+    }
+}
+
+private fun countFilterRules(expression: dev.seenu.prism.core.query.FilterExpression): Int {
+    return when (expression) {
+        is dev.seenu.prism.core.query.Filter -> 1
+        is dev.seenu.prism.core.query.FilterGroup ->
+            expression.children.sumOf { child -> countFilterRules(child) }
     }
 }
 

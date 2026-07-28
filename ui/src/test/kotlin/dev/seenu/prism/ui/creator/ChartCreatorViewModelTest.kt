@@ -2,12 +2,18 @@ package dev.seenu.prism.ui.creator
 
 import dev.seenu.prism.core.Prism
 import dev.seenu.prism.core.annotations.PrismColumnType
+import dev.seenu.prism.core.model.ChartConfig
+import dev.seenu.prism.core.model.ChartData
 import dev.seenu.prism.core.model.ColumnSchema
 import dev.seenu.prism.core.model.TableSchema
+import dev.seenu.prism.core.query.Aggregation
 import dev.seenu.prism.core.query.Filter
 import dev.seenu.prism.core.query.FilterGroup
 import dev.seenu.prism.core.query.FilterGroupOperator
 import dev.seenu.prism.core.query.FilterOperator
+import dev.seenu.prism.core.model.ChartType
+import dev.seenu.prism.core.result.PrismResult
+import dev.seenu.prism.core.result.PrismException
 import dev.seenu.prism.ui.TestPrismFixtures
 import dev.seenu.prism.ui.creator.filter.FilterDraftAction
 import dev.seenu.prism.ui.creator.filter.FilterDraftPath
@@ -137,6 +143,51 @@ class ChartCreatorViewModelTest {
 
         assertNull(viewModel.uiState.value.filterDraft)
         assertEquals(FilterTreeValidationState.Valid, viewModel.uiState.value.filterValidation)
+    }
+
+    @Test
+    fun reset_restoresDefaults_andKeepsAvailableTables() {
+        Prism.reset()
+        Prism.initialize(
+            dataSource = object : dev.seenu.prism.core.contracts.AnalyticsDataSource by TestPrismFixtures.createFakeAnalyticsDataSource() {
+                override suspend fun executeQuery(config: ChartConfig): PrismResult<ChartData> {
+                    return PrismResult.Error(PrismException.QueryException("boom"))
+                }
+            },
+            configStore = TestPrismFixtures.createFakeChartConfigStore(),
+            schemaProvider = TestPrismFixtures.createFakeSchemaProvider(tables = listOf(table))
+        )
+
+        val viewModel = ChartCreatorViewModel()
+        viewModel.selectTable(table)
+        viewModel.selectXColumn(table.columns[0])
+        viewModel.selectYColumn(table.columns[1])
+        viewModel.setChartType(ChartType.LINE)
+        viewModel.setAggregation(Aggregation.SUM)
+        viewModel.setTitle("Custom title")
+        viewModel.onFilterAction(FilterDraftAction.AddRule(FilterDraftPath.ROOT))
+        viewModel.onFilterAction(
+            FilterDraftAction.UpdateRule("root/0", Filter("category", FilterOperator.EQUALS, "Food"))
+        )
+        viewModel.preview()
+
+        assertEquals("boom", viewModel.uiState.value.error)
+
+        viewModel.reset()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf(table), state.availableTables)
+        assertNull(state.selectedTable)
+        assertNull(state.selectedXColumn)
+        assertNull(state.selectedYColumn)
+        assertEquals(ChartType.BAR, state.chartType)
+        assertEquals(Aggregation.COUNT, state.aggregation)
+        assertEquals("", state.title)
+        assertNull(state.previewData)
+        assertNull(state.error)
+        assertNull(state.filterDraft)
+        assertEquals(FilterTreeValidationState.Valid, state.filterValidation)
+        assertEquals(false, state.isLoading)
     }
 
     @Test

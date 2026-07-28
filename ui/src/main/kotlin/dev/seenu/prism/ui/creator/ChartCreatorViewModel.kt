@@ -155,6 +155,26 @@ class ChartCreatorViewModel : ViewModel() {
         _uiState.value = _uiState.value.copy(title = title)
     }
 
+    /**
+     * Resets the full creator session back to its initial state while preserving loaded tables.
+     */
+    fun reset() {
+        val current = _uiState.value
+        _uiState.value = current.copy(
+            isLoading = false,
+            selectedTable = null,
+            selectedXColumn = null,
+            selectedYColumn = null,
+            chartType = ChartType.BAR,
+            aggregation = Aggregation.COUNT,
+            title = "",
+            previewData = null,
+            error = null,
+            filterDraft = null,
+            filterValidation = FilterTreeValidationState.Valid
+        )
+    }
+
     /** Generates a preview of the chart with current settings. */
     fun preview() {
         val state = _uiState.value
