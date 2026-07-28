@@ -109,7 +109,7 @@ class PrismNavHostTest {
         rule.waitForIdle()
 
         rule.onNodeWithText("Edit Filters").assertExists()
-        rule.onAllNodesWithText("+ Add Condition", useUnmergedTree = true).onFirst().performClick()
+        rule.onAllNodesWithText("+ Add condition", useUnmergedTree = true).onFirst().performClick()
         rule.waitForIdle()
         assertNotNull(firstViewModel.uiState.value.filterDraft)
 

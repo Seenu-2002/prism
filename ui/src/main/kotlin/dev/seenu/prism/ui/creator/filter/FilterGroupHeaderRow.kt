@@ -5,20 +5,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import dev.seenu.prism.core.query.FilterGroupOperator
 
 /**
- * Shared header row for a filter group, showing the group label, AND/OR selector, and remove
- * action with wording that depends on whether the group is the root draft node.
+ * Shared header row for a filter group, showing the AND/OR selector and remove action.
+ * Wording depends on whether the group is the root draft node.
  */
 @Composable
 internal fun FilterGroupHeaderRow(
@@ -30,35 +30,38 @@ internal fun FilterGroupHeaderRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        SingleChoiceSegmentedButtonRow {
-            FilterGroupOperator.entries.forEachIndexed { index, candidate ->
-                SegmentedButton(
-                    selected = operator == candidate,
-                    onClick = { onOperatorChanged(candidate) },
-                    shape = SegmentedButtonDefaults.itemShape(index, FilterGroupOperator.entries.size)
-                ) {
-                    Text(groupOperatorLabel(candidate))
-                }
-            }
-        }
-
+        Text(
+            "Match",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        FilterChip(
+            selected = operator == FilterGroupOperator.AND,
+            onClick = { onOperatorChanged(FilterGroupOperator.AND) },
+            label = { Text("ALL") }
+        )
+        FilterChip(
+            selected = operator == FilterGroupOperator.OR,
+            onClick = { onOperatorChanged(FilterGroupOperator.OR) },
+            label = { Text("ANY") }
+        )
+        Text(
+            "conditions",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
         IconButton(onClick = onRemove) {
             Icon(
                 Icons.Filled.Close,
-                contentDescription = groupRemoveContentDescription(isRoot)
+                contentDescription = groupRemoveContentDescription(isRoot),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
-
-    Text(title, style = MaterialTheme.typography.titleSmall)
-}
-
-/** Returns the guided label for a filter group operator. */
-internal fun groupOperatorLabel(operator: FilterGroupOperator): String = when (operator) {
-    FilterGroupOperator.AND -> "Match ALL (AND)"
-    FilterGroupOperator.OR -> "Match ANY (OR)"
 }
 
 /** Returns the remove action label for a filter group. */
@@ -66,7 +69,7 @@ internal fun groupRemoveContentDescription(isRoot: Boolean): String =
     if (isRoot) "Clear filters" else "Remove group"
 
 /** Returns the add-condition action label shown in a group. */
-internal fun addConditionLabel(): String = "+ Add Condition"
+internal fun addConditionLabel(): String = "+ Add condition"
 
 /** Returns the add-group action label shown in a group. */
-internal fun addGroupLabel(): String = "+ Add Group"
+internal fun addGroupLabel(): String = "+ Add group"

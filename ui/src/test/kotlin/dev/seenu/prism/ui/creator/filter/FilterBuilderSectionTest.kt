@@ -83,12 +83,6 @@ class FilterBuilderSectionTest {
     }
 
     @Test
-    fun groupOperatorLabel_rendersGuidedAndOrCopy() {
-        assertEquals("Match ALL (AND)", groupOperatorLabel(dev.seenu.prism.core.query.FilterGroupOperator.AND))
-        assertEquals("Match ANY (OR)", groupOperatorLabel(dev.seenu.prism.core.query.FilterGroupOperator.OR))
-    }
-
-    @Test
     fun groupRemoveContentDescription_usesRootAndNestedWording() {
         assertEquals("Clear filters", groupRemoveContentDescription(true))
         assertEquals("Remove group", groupRemoveContentDescription(false))
@@ -96,7 +90,7 @@ class FilterBuilderSectionTest {
 
     @Test
     fun addLabels_useGuidedCopy() {
-        assertEquals("+ Add Condition", addConditionLabel())
-        assertEquals("+ Add Group", addGroupLabel())
+        assertEquals("+ Add condition", addConditionLabel())
+        assertEquals("+ Add group", addGroupLabel())
     }
 }

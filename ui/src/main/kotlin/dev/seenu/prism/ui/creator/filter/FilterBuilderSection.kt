@@ -1,30 +1,37 @@
 package dev.seenu.prism.ui.creator.filter
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.seenu.prism.core.model.ColumnSchema
 import dev.seenu.prism.core.query.Filter
@@ -58,15 +65,13 @@ fun FilterBuilderSection(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Filters", style = MaterialTheme.typography.titleSmall)
-
         when (draft) {
             null -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onAction(FilterDraftAction.AddRule(FilterDraftPath.ROOT)) }) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { onAction(FilterDraftAction.AddRule(FilterDraftPath.ROOT)) }) {
                         Text(addConditionLabel())
                     }
-                    OutlinedButton(onClick = { onAction(FilterDraftAction.AddGroup(FilterDraftPath.ROOT)) }) {
+                    TextButton(onClick = { onAction(FilterDraftAction.AddGroup(FilterDraftPath.ROOT)) }) {
                         Text(addGroupLabel())
                     }
                 }
@@ -98,7 +103,13 @@ private fun FilterGroupCard(
 ) {
     val depth = FilterDraftPath.parse(path).size
     val indent = (depth.coerceAtMost(3) * 12).dp
-    Card(modifier = Modifier.fillMaxWidth().padding(start = indent)) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(start = indent),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
         Column(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -138,11 +149,11 @@ private fun FilterGroupCard(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { onAction(FilterDraftAction.AddRule(path)) }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { onAction(FilterDraftAction.AddRule(path)) }) {
                     Text(addConditionLabel())
                 }
-                OutlinedButton(onClick = { onAction(FilterDraftAction.AddGroup(path)) }) {
+                TextButton(onClick = { onAction(FilterDraftAction.AddGroup(path)) }) {
                     Text(addGroupLabel())
                 }
             }
@@ -161,101 +172,180 @@ private fun FilterRuleRow(
 ) {
     val selectedColumn = columns.find { it.columnName == rule.column }
     val allowedOperators = allowedOperatorsFor(selectedColumn?.type).toList()
+    val needsValue = rule.operator != FilterOperator.IS_NULL && rule.operator != FilterOperator.IS_NOT_NULL
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            var columnMenuExpanded by remember { mutableStateOf(false) }
-            ExposedDropdownMenuBox(
-                expanded = columnMenuExpanded,
-                onExpandedChange = { columnMenuExpanded = it },
-                modifier = Modifier.weight(1f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedTextField(
-                    value = selectedColumn?.displayName ?: rule.column,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Column") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = columnMenuExpanded) },
-                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                )
-                ExposedDropdownMenu(
+                var columnMenuExpanded by remember { mutableStateOf(false) }
+                ExposedDropdownMenuBox(
                     expanded = columnMenuExpanded,
-                    onDismissRequest = { columnMenuExpanded = false }
+                    onExpandedChange = { columnMenuExpanded = it },
+                    modifier = Modifier.weight(1f)
                 ) {
-                    columns.forEach { column ->
-                        DropdownMenuItem(
-                            text = { Text(column.displayName) },
-                            onClick = {
-                                columnMenuExpanded = false
-                                val newOperators = allowedOperatorsFor(column.type)
-                                val newOperator = if (rule.operator in newOperators) {
-                                    rule.operator
-                                } else {
-                                    newOperators.first()
-                                }
-                                onAction(
-                                    FilterDraftAction.UpdateRule(
-                                        path,
-                                        rule.copy(column = column.columnName, operator = newOperator)
+                    CompactDropdownAnchor(
+                        label = selectedColumn?.displayName ?: if (rule.column.isBlank()) "Column" else rule.column,
+                        hint = "Column",
+                        expanded = columnMenuExpanded,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                    )
+                    ExposedDropdownMenu(
+                        expanded = columnMenuExpanded,
+                        onDismissRequest = { columnMenuExpanded = false }
+                    ) {
+                        columns.forEach { column ->
+                            DropdownMenuItem(
+                                text = { Text(column.displayName) },
+                                onClick = {
+                                    columnMenuExpanded = false
+                                    val newOperators = allowedOperatorsFor(column.type)
+                                    val newOperator = if (rule.operator in newOperators) rule.operator
+                                    else newOperators.first()
+                                    onAction(
+                                        FilterDraftAction.UpdateRule(
+                                            path,
+                                            rule.copy(column = column.columnName, operator = newOperator)
+                                        )
                                     )
-                                )
-                            }
-                        )
+                                }
+                            )
+                        }
                     }
                 }
-            }
 
-            var operatorMenuExpanded by remember { mutableStateOf(false) }
-            ExposedDropdownMenuBox(
-                expanded = operatorMenuExpanded,
-                onExpandedChange = { operatorMenuExpanded = it },
-                modifier = Modifier.weight(1f)
-            ) {
-                OutlinedTextField(
-                    value = rule.operator.name,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Operator") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = operatorMenuExpanded) },
-                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                )
-                ExposedDropdownMenu(
+                var operatorMenuExpanded by remember { mutableStateOf(false) }
+                ExposedDropdownMenuBox(
                     expanded = operatorMenuExpanded,
-                    onDismissRequest = { operatorMenuExpanded = false }
+                    onExpandedChange = { operatorMenuExpanded = it },
+                    modifier = Modifier.weight(1f)
                 ) {
-                    allowedOperators.forEach { operator ->
-                        DropdownMenuItem(
-                            text = { Text(operator.name) },
-                            onClick = {
-                                operatorMenuExpanded = false
-                                onAction(FilterDraftAction.UpdateRule(path, rule.copy(operator = operator)))
-                            }
-                        )
+                    CompactDropdownAnchor(
+                        label = operatorDisplayLabel(rule.operator),
+                        hint = "Operator",
+                        expanded = operatorMenuExpanded,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                    )
+                    ExposedDropdownMenu(
+                        expanded = operatorMenuExpanded,
+                        onDismissRequest = { operatorMenuExpanded = false }
+                    ) {
+                        allowedOperators.forEach { operator ->
+                            DropdownMenuItem(
+                                text = { Text(operatorDisplayLabel(operator)) },
+                                onClick = {
+                                    operatorMenuExpanded = false
+                                    onAction(FilterDraftAction.UpdateRule(path, rule.copy(operator = operator)))
+                                }
+                            )
+                        }
                     }
+                }
+
+                IconButton(
+                    onClick = { onAction(FilterDraftAction.RemoveNode(path)) },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Remove condition",
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
-            IconButton(onClick = { onAction(FilterDraftAction.RemoveNode(path)) }) {
-                Icon(Icons.Filled.Close, contentDescription = "Remove rule")
+            if (needsValue) {
+                OutlinedTextField(
+                    value = rule.value,
+                    onValueChange = { onAction(FilterDraftAction.UpdateRule(path, rule.copy(value = it))) },
+                    placeholder = { Text("Value") },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
-        }
 
-        if (rule.operator != FilterOperator.IS_NULL && rule.operator != FilterOperator.IS_NOT_NULL) {
-            OutlinedTextField(
-                value = rule.value,
-                onValueChange = { onAction(FilterDraftAction.UpdateRule(path, rule.copy(value = it))) },
-                label = { Text("Value") },
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        errorMessageAt(path, validation)?.let { message ->
-            Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            errorMessageAt(path, validation)?.let { message ->
+                Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
+}
+
+/**
+ * A compact, chip-like dropdown anchor surface that replaces the full [OutlinedTextField]
+ * used in [ExposedDropdownMenuBox]. Shows [hint] as muted label when [label] equals the hint,
+ * and a down/up arrow that reacts to [expanded].
+ */
+@Composable
+private fun CompactDropdownAnchor(
+    label: String,
+    hint: String,
+    expanded: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val isPlaceholder = label == hint
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(
+            1.dp,
+            if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+        ),
+        color = if (expanded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                else MaterialTheme.colorScheme.surface,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isPlaceholder) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ArrowDropUp else Icons.Filled.ArrowDropDown,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** Returns a concise, human-readable label for a [FilterOperator]. */
+internal fun operatorDisplayLabel(operator: FilterOperator): String = when (operator) {
+    FilterOperator.EQUALS -> "equals"
+    FilterOperator.NOT_EQUALS -> "≠ not equal"
+    FilterOperator.GREATER_THAN -> "> greater than"
+    FilterOperator.GREATER_THAN_OR_EQUAL -> "≥ at least"
+    FilterOperator.LESS_THAN -> "< less than"
+    FilterOperator.LESS_THAN_OR_EQUAL -> "≤ at most"
+    FilterOperator.CONTAINS -> "contains"
+    FilterOperator.NOT_CONTAINS -> "doesn't contain"
+    FilterOperator.IS_NULL -> "is empty"
+    FilterOperator.IS_NOT_NULL -> "is not empty"
 }
 
 /**
