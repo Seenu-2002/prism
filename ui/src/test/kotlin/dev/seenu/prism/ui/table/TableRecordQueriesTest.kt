@@ -4,6 +4,8 @@ import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.ChartType
 import dev.seenu.prism.core.query.Aggregation
 import dev.seenu.prism.core.query.Filter
+import dev.seenu.prism.core.query.FilterGroup
+import dev.seenu.prism.core.query.FilterGroupOperator
 import dev.seenu.prism.core.query.FilterOperator
 import dev.seenu.prism.core.query.SortOrder
 import org.junit.Assert.assertEquals
@@ -32,10 +34,70 @@ class TableRecordQueriesTest {
         assertEquals("orders", query.tableName)
         assertEquals(emptyList<String>(), query.selectedColumns)
         assertEquals(listOf(Filter("status", FilterOperator.EQUALS, "paid")), query.filters)
+        assertEquals(
+            FilterGroup(FilterGroupOperator.AND, listOf(Filter("status", FilterOperator.EQUALS, "paid"))),
+            query.filterExpression
+        )
         assertEquals("created_at", query.sortByColumn)
         assertEquals(true, query.sortAscending)
         assertEquals(50, query.limit)
         assertEquals(10, query.offset)
+    }
+
+    @Test
+    fun toTableRecordQuery_defaultsFilterExpression_toConfigsCanonicalTree() {
+        val savedTree = FilterGroup(
+            FilterGroupOperator.OR,
+            listOf(
+                Filter("status", FilterOperator.EQUALS, "paid"),
+                Filter("status", FilterOperator.EQUALS, "pending")
+            )
+        )
+        val config = ChartConfig(
+            id = "chart-3",
+            title = "Orders",
+            chartType = ChartType.TABLE,
+            tableName = "orders",
+            xAxisColumn = "created_at",
+            yAxisColumn = "amount",
+            filterExpression = savedTree
+        )
+
+        val query = config.toTableRecordQuery(limit = 50)
+
+        // A nested OR tree cannot be flattened, so legacy `filters` stays empty while the
+        // canonical tree is still carried forward on `filterExpression`.
+        assertEquals(emptyList<Filter>(), query.filters)
+        assertEquals(savedTree, query.filterExpression)
+    }
+
+    @Test
+    fun toTableRecordQuery_appliesFilterExpressionOverride_whenProvided() {
+        val config = ChartConfig(
+            id = "chart-4",
+            title = "Orders",
+            chartType = ChartType.TABLE,
+            tableName = "orders",
+            xAxisColumn = "created_at",
+            yAxisColumn = "amount",
+            filters = listOf(Filter("status", FilterOperator.EQUALS, "paid"))
+        )
+        val override = FilterGroup(
+            FilterGroupOperator.AND,
+            listOf(
+                Filter("status", FilterOperator.EQUALS, "paid"),
+                Filter("created_at", FilterOperator.EQUALS, "2026-01-01")
+            )
+        )
+
+        val query = config.toTableRecordQuery(
+            limit = 50,
+            filtersOverride = listOf(Filter("created_at", FilterOperator.EQUALS, "2026-01-01")),
+            filterExpressionOverride = override
+        )
+
+        assertEquals(listOf(Filter("created_at", FilterOperator.EQUALS, "2026-01-01")), query.filters)
+        assertEquals(override, query.filterExpression)
     }
 
     @Test
@@ -73,3 +135,4 @@ class TableRecordQueriesTest {
         assertEquals(5, query.offset)
     }
 }
+

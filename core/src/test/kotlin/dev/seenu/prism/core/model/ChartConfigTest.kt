@@ -58,7 +58,7 @@ class ChartConfigTest {
         val config = baseConfig(filters = legacyFilters, filterExpression = nestedExpression)
 
         config.canonicalFilterExpression() shouldBe nestedExpression
-        config.effectiveFilters() shouldBe nestedExpression.children.filterIsInstance<Filter>()
+        config.effectiveFilters() shouldBe emptyList()
     }
 
     @Test

@@ -81,17 +81,20 @@ fun resolveFilterExpression(
 }
 
 /**
- * Flattens this [FilterGroup] tree into a legacy flat list of [Filter] leaves
- * for consumers that do not yet understand nested groups.
+ * Flattens this [FilterGroup] tree into a legacy flat list of [Filter] leaves.
  *
- * This is a best-effort, order-preserving depth-first traversal that
- * discards group operator semantics (i.e. it does not distinguish between
- * `AND`/`OR` combinations) — it exists purely to keep older, flat-filter-only
- * call sites source-compatible while the canonical tree is the source of truth.
+ * This helper discards `AND`/`OR` semantics and is retained only for tests and
+ * temporary compatibility during the filter-tree rollout. Prefer
+ * [ChartConfigExtensions.legacyFiltersForCompatibility] for production callers
+ * that need to preserve semantics.
  *
  * @receiver The canonical [FilterGroup] root, or `null`.
  * @return The flattened list of [Filter] leaves, or an empty list if the receiver is `null`.
  */
+@Deprecated(
+    message = "Use legacyFiltersForCompatibility() to avoid discarding AND/OR semantics.",
+    replaceWith = ReplaceWith("legacyFiltersForCompatibility()")
+)
 fun FilterGroup?.flattenFilters(): List<Filter> {
     if (this == null) return emptyList()
     val result = mutableListOf<Filter>()

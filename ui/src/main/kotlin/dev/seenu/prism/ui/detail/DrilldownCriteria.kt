@@ -5,8 +5,12 @@ import dev.seenu.prism.core.model.ChartConfig
 import dev.seenu.prism.core.model.DataPoint
 import dev.seenu.prism.core.model.DataPointMetadata
 import dev.seenu.prism.core.query.Filter
+import dev.seenu.prism.core.query.FilterGroup
+import dev.seenu.prism.core.query.FilterGroupOperator
 import dev.seenu.prism.core.query.FilterOperator
 import dev.seenu.prism.core.query.RecordQuery
+import dev.seenu.prism.core.query.canonicalFilterExpression
+import dev.seenu.prism.core.query.effectiveFilters
 import dev.seenu.prism.core.resolveColumnLabel
 import dev.seenu.prism.ui.table.toTableRecordQuery
 
@@ -16,6 +20,7 @@ internal data class DrilldownCriteria(
     val isXAxisNull: Boolean,
     val xAxisColumnLabel: String,
     val filters: List<Filter>,
+    val filterExpression: FilterGroup,
     val displayValue: String? = null  // Formatted display value for summary text
 ) {
     val summaryText: String
@@ -33,7 +38,8 @@ internal data class DrilldownCriteria(
         return chartConfig.toTableRecordQuery(
             limit = limit,
             offset = offset,
-            filtersOverride = filters
+            filtersOverride = filters,
+            filterExpressionOverride = filterExpression
         )
     }
 
@@ -132,12 +138,24 @@ internal data class DrilldownCriteria(
                 null
             }
 
+            // Combine the saved chart's canonical filter tree with the drilldown selection
+            // filter as an outer AND, per the chart-filters drilldown composition rule
+            // (saved tree AND selected point filter). Falls back to an AND of just the
+            // selection filter when the chart has no saved filters.
+            val savedFilterExpression = chartConfig.canonicalFilterExpression()
+            val combinedFilterExpression = if (savedFilterExpression != null) {
+                FilterGroup(FilterGroupOperator.AND, listOf(savedFilterExpression, xAxisFilter))
+            } else {
+                FilterGroup(FilterGroupOperator.AND, listOf(xAxisFilter))
+            }
+
             return DrilldownCriteria(
                 xAxisColumn = chartConfig.xAxisColumn,
                 xAxisValue = xAxisValue,
                 isXAxisNull = isXAxisNull,
                 xAxisColumnLabel = resolvedLabel,
-                filters = chartConfig.filters + xAxisFilter,
+                filters = chartConfig.effectiveFilters() + xAxisFilter,
+                filterExpression = combinedFilterExpression,
                 displayValue = formattedValue
             )
         }

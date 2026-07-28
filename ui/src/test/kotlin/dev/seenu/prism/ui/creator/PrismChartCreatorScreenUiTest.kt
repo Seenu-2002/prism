@@ -1,0 +1,103 @@
+package dev.seenu.prism.ui.creator
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import dev.seenu.prism.core.Prism
+import dev.seenu.prism.core.annotations.PrismColumnType
+import dev.seenu.prism.core.model.ColumnSchema
+import dev.seenu.prism.core.model.TableSchema
+import dev.seenu.prism.ui.TestPrismFixtures
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34])
+class PrismChartCreatorScreenUiTest {
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val table = TableSchema(
+        tableName = "transactions",
+        displayName = "Transactions",
+        columns = listOf(
+            ColumnSchema("category", "Category", PrismColumnType.TEXT),
+            ColumnSchema("amount", "Amount", PrismColumnType.NUMBER)
+        )
+    )
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Prism.reset()
+        Prism.initialize(
+            dataSource = TestPrismFixtures.createFakeAnalyticsDataSource(),
+            configStore = TestPrismFixtures.createFakeChartConfigStore(),
+            schemaProvider = TestPrismFixtures.createFakeSchemaProvider(tables = listOf(table))
+        )
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+        Prism.reset()
+    }
+
+    @Test
+    fun creatorScreen_showsGuidedSections_andSelectedStates() {
+        val viewModel = ChartCreatorViewModel()
+        viewModel.selectTable(table)
+        viewModel.selectXColumn(table.columns[0])
+        viewModel.selectYColumn(table.columns[1])
+
+        rule.setContent {
+            MaterialTheme {
+                PrismChartCreatorScreen(viewModel = viewModel)
+            }
+        }
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Basics").assertExists()
+        rule.onNodeWithText("Axes & Aggregation").assertExists()
+
+        rule.onNodeWithTag("creator-table-transactions").assertIsSelected()
+        rule.onNodeWithTag("creator-x-axis-transactions-category").assertIsSelected()
+        rule.onNodeWithTag("creator-y-axis-transactions-amount").assertIsSelected()
+        rule.onNodeWithTag("creator-chart-type-bar").assertIsSelected()
+        rule.onNodeWithTag("creator-aggregation-count").assertIsSelected()
+
+        rule.onNodeWithText("Selected table: Transactions").assertExists()
+        rule.onNodeWithText("Selected X-axis: Category").assertExists()
+        rule.onNodeWithText("Selected Y-axis: Amount").assertExists()
+    }
+
+    @Test
+    fun creatorScreen_showsFiltersPlaceholder_whenNoTableIsSelected() {
+        val viewModel = ChartCreatorViewModel()
+
+        rule.setContent {
+            MaterialTheme {
+                PrismChartCreatorScreen(viewModel = viewModel)
+            }
+        }
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Select a table first to configure filters.").assertExists()
+    }
+}

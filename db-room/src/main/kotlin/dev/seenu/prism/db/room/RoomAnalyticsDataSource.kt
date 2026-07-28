@@ -15,8 +15,9 @@ import dev.seenu.prism.core.model.RecordTablePage
 import dev.seenu.prism.core.model.TableSchema
 import dev.seenu.prism.core.query.Aggregation
 import dev.seenu.prism.core.query.ChartQuery
+import dev.seenu.prism.core.query.FilterExpression
 import dev.seenu.prism.core.query.Filter
-import dev.seenu.prism.core.query.FilterOperator
+import dev.seenu.prism.core.query.FilterGroup
 import dev.seenu.prism.core.query.RecordQuery
 import dev.seenu.prism.core.query.SortOrder
 import dev.seenu.prism.core.result.PrismException
@@ -51,9 +52,14 @@ internal class RoomAnalyticsDataSource(
             try {
                 logger.debug(TAG, "Executing query for chart '${config.title}' on table '${config.tableName}'")
                 val query = ChartQuery.fromConfig(config)
-                val sql = buildSql(query)
-                logger.debug(TAG, "SQLite query: $sql")
-                val cursor = database.query(sql)
+                when (val validation = validateFilterColumns(query.tableName, query.effectiveFilterExpression())) {
+                    null -> Unit
+                    is PrismResult.Error -> return@withContext PrismResult.Error(validation.exception)
+                    is PrismResult.Success -> Unit
+                }
+                val sqliteQuery = buildChartQuery(query)
+                logger.debug(TAG, "SQLite query: ${sqliteQuery.sql}")
+                val cursor = database.query(sqliteQuery)
                 val chartData = mapCursorToChartData(cursor, config)
                 cursor.close()
                 logger.info(TAG, "Query returned ${chartData.dataPoints.size} data points for chart '${config.title}'")
@@ -97,12 +103,14 @@ internal class RoomAnalyticsDataSource(
                         )
                     }
                 }
-                query.filters.forEach { filter ->
-                    if (filter.column !in availableColumns) {
-                        return@withContext PrismResult.Error(
-                            PrismException.QueryException("Column '${filter.column}' does not exist in table '${query.tableName}'")
-                        )
-                    }
+                when (val validation = validateFilterColumns(
+                    tableName = query.tableName,
+                    availableColumns = availableColumns,
+                    filterExpression = query.effectiveFilterExpression()
+                )) {
+                    null -> Unit
+                    is PrismResult.Error -> return@withContext PrismResult.Error(validation.exception)
+                    is PrismResult.Success -> Unit
                 }
                 query.sortByColumn?.let { sortColumn ->
                     if (sortColumn !in availableColumns) {
@@ -128,9 +136,10 @@ internal class RoomAnalyticsDataSource(
     }
 
     /**
-     * Builds a raw SQL string from a [ChartQuery].
+     * Builds a parameterized SQLite query from a [ChartQuery].
      */
-    private fun buildSql(query: ChartQuery): String {
+    private fun buildChartQuery(query: ChartQuery): SupportSQLiteQuery {
+        val args = mutableListOf<Any>()
         val sb = StringBuilder("SELECT ")
 
         // SELECT clause
@@ -148,9 +157,11 @@ internal class RoomAnalyticsDataSource(
         sb.append(" FROM \"${query.tableName}\"")
 
         // WHERE clause
-        if (query.filters.isNotEmpty()) {
+        query.effectiveFilterExpression()?.let { filterExpression ->
+            val fragment = filterExpression.toSqlFilterFragment { name -> "\"${name.replace("\"", "\"\"")}\"" }
             sb.append(" WHERE ")
-            sb.append(query.filters.joinToString(" AND ") { buildFilterClause(it) })
+            sb.append(fragment.sql)
+            args.addAll(fragment.args)
         }
 
         // GROUP BY clause
@@ -169,28 +180,9 @@ internal class RoomAnalyticsDataSource(
         }
 
         // LIMIT clause
-        query.limit?.let { sb.append(" LIMIT $it") }
+        query.limit?.let { sb.append(" LIMIT ?") ; args.add(it) }
 
-        return sb.toString()
-    }
-
-    /**
-     * Builds a SQL WHERE clause fragment from a [Filter].
-     */
-    private fun buildFilterClause(filter: Filter): String {
-        val column = "\"${filter.column}\""
-        return when (filter.operator) {
-            FilterOperator.EQUALS -> "$column = '${filter.value}'"
-            FilterOperator.NOT_EQUALS -> "$column != '${filter.value}'"
-            FilterOperator.GREATER_THAN -> "$column > '${filter.value}'"
-            FilterOperator.GREATER_THAN_OR_EQUAL -> "$column >= '${filter.value}'"
-            FilterOperator.LESS_THAN -> "$column < '${filter.value}'"
-            FilterOperator.LESS_THAN_OR_EQUAL -> "$column <= '${filter.value}'"
-            FilterOperator.CONTAINS -> "$column LIKE '%${filter.value}%'"
-            FilterOperator.NOT_CONTAINS -> "$column NOT LIKE '%${filter.value}%'"
-            FilterOperator.IS_NULL -> "$column IS NULL"
-            FilterOperator.IS_NOT_NULL -> "$column IS NOT NULL"
-        }
+        return SimpleSQLiteQuery(sb.toString(), args.toTypedArray())
     }
 
     /**
@@ -243,10 +235,11 @@ internal class RoomAnalyticsDataSource(
 
         sql.append("SELECT $selectClause FROM ${quoteIdentifier(query.tableName)}")
 
-        if (query.filters.isNotEmpty()) {
-            val whereClauses = query.filters.map { buildParameterizedFilterClause(it, args) }
+        query.effectiveFilterExpression()?.let { filterExpression ->
+            val fragment = filterExpression.toSqlFilterFragment(::quoteIdentifier)
             sql.append(" WHERE ")
-            sql.append(whereClauses.joinToString(" AND "))
+            sql.append(fragment.sql)
+            args.addAll(fragment.args)
         }
 
         query.sortByColumn?.let { sortByColumn ->
@@ -261,51 +254,45 @@ internal class RoomAnalyticsDataSource(
         return SimpleSQLiteQuery(sql.toString(), args.toTypedArray())
     }
 
-    private fun buildParameterizedFilterClause(filter: Filter, args: MutableList<Any>): String {
-        val column = quoteIdentifier(filter.column)
-        return when (filter.operator) {
-            FilterOperator.EQUALS -> {
-                args.add(filter.value)
-                "$column = ?"
-            }
-            FilterOperator.NOT_EQUALS -> {
-                args.add(filter.value)
-                "$column != ?"
-            }
-            FilterOperator.GREATER_THAN -> {
-                args.add(filter.value)
-                "$column > ?"
-            }
-            FilterOperator.GREATER_THAN_OR_EQUAL -> {
-                args.add(filter.value)
-                "$column >= ?"
-            }
-            FilterOperator.LESS_THAN -> {
-                args.add(filter.value)
-                "$column < ?"
-            }
-            FilterOperator.LESS_THAN_OR_EQUAL -> {
-                args.add(filter.value)
-                "$column <= ?"
-            }
-            FilterOperator.CONTAINS -> {
-                args.add("%${escapeLikeValue(filter.value)}%")
-                "$column LIKE ? ESCAPE '\\'"
-            }
-            FilterOperator.NOT_CONTAINS -> {
-                args.add("%${escapeLikeValue(filter.value)}%")
-                "$column NOT LIKE ? ESCAPE '\\'"
-            }
-            FilterOperator.IS_NULL -> "$column IS NULL"
-            FilterOperator.IS_NOT_NULL -> "$column IS NOT NULL"
+    private fun validateFilterColumns(
+        tableName: String,
+        availableColumns: Set<String>,
+        filterExpression: FilterExpression?
+    ): PrismResult<Unit>? {
+        if (filterExpression == null) return null
+        val missingColumn = collectFilterColumns(filterExpression).firstOrNull { it !in availableColumns }
+        return if (missingColumn != null) {
+            PrismResult.Error(
+                PrismException.QueryException("Column '$missingColumn' does not exist in table '$tableName'")
+            )
+        } else {
+            null
         }
     }
 
-    private fun escapeLikeValue(value: String): String {
-        return value
-            .replace("\\", "\\\\")
-            .replace("%", "\\%")
-            .replace("_", "\\_")
+    private suspend fun validateFilterColumns(
+        tableName: String,
+        filterExpression: FilterExpression?
+    ): PrismResult<Unit>? {
+        if (filterExpression == null) return null
+        val tableSchemaResult = resolveTableSchema(tableName)
+        val tableSchema = when (tableSchemaResult) {
+            is PrismResult.Success -> tableSchemaResult.data
+            is PrismResult.Error -> return tableSchemaResult
+        } ?: return PrismResult.Error(
+            PrismException.QueryException("Table '${tableName}' is not available")
+        )
+
+        return validateFilterColumns(
+            tableName = tableName,
+            availableColumns = tableSchema.columns.map { it.columnName }.toSet(),
+            filterExpression = filterExpression
+        )
+    }
+
+    private fun collectFilterColumns(expression: FilterExpression): Sequence<String> = when (expression) {
+        is Filter -> sequenceOf(expression.column)
+        is FilterGroup -> expression.children.asSequence().flatMap { collectFilterColumns(it) }
     }
 
     private suspend fun resolveTableSchema(tableName: String): PrismResult<TableSchema?> {

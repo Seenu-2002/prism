@@ -113,22 +113,17 @@ class FilterTreeSerializationTest {
     }
 
     @Test
-    fun `flattenFilters collects leaves in depth first order`() {
+    fun `legacyFiltersForCompatibility mirrors a flat and tree`() {
         val tree = FilterGroup(
             operator = FilterGroupOperator.AND,
             children = listOf(
                 Filter("a", FilterOperator.EQUALS, "1"),
-                FilterGroup(
-                    operator = FilterGroupOperator.OR,
-                    children = listOf(
-                        Filter("b", FilterOperator.EQUALS, "2"),
-                        Filter("c", FilterOperator.EQUALS, "3")
-                    )
-                )
+                Filter("b", FilterOperator.EQUALS, "2"),
+                Filter("c", FilterOperator.EQUALS, "3")
             )
         )
 
-        tree.flattenFilters() shouldBe listOf(
+        tree.legacyFiltersForCompatibility() shouldBe listOf(
             Filter("a", FilterOperator.EQUALS, "1"),
             Filter("b", FilterOperator.EQUALS, "2"),
             Filter("c", FilterOperator.EQUALS, "3")
@@ -136,7 +131,7 @@ class FilterTreeSerializationTest {
     }
 
     @Test
-    fun `flattenFilters of null group returns empty list`() {
-        (null as FilterGroup?).flattenFilters() shouldBe emptyList()
+    fun `legacyFiltersForCompatibility of null group returns empty list`() {
+        (null as FilterGroup?).legacyFiltersForCompatibility() shouldBe emptyList()
     }
 }

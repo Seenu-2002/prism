@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.seenu.prism.core.Prism
@@ -48,6 +49,9 @@ import dev.seenu.prism.ui.charts.bar.PrismBarChart
 import dev.seenu.prism.ui.charts.line.PrismLineChart
 import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.table.PrismTableChart
+import dev.seenu.prism.ui.common.SelectableCardSurface
+import dev.seenu.prism.ui.creator.filter.FilterBuilderSection
+import dev.seenu.prism.ui.creator.filter.FilterTreeValidationState
 import dev.seenu.prism.ui.formatting.ChartDisplayValueFormatterProvider
 import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
 import dev.seenu.prism.ui.table.previewTableRecordQuery
@@ -145,163 +149,207 @@ fun PrismChartCreatorScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            OutlinedTextField(
-                value = uiState.title,
-                onValueChange = { viewModel.setTitle(it) },
-                label = { Text("Chart Title") },
-                modifier = Modifier.fillMaxWidth()
-            )
+            CreatorSectionCard(
+                title = "Basics",
+                subtitle = "Name the chart and choose the source table."
+            ) {
+                OutlinedTextField(
+                    value = uiState.title,
+                    onValueChange = { viewModel.setTitle(it) },
+                    label = { Text("Chart Title") },
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-            Text("Select Table", style = MaterialTheme.typography.titleSmall)
-            uiState.availableTables.forEach { table ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.selectTable(table) }
-                ) {
-                    Text(
-                        text = table.displayName,
-                        modifier = Modifier.padding(16.dp),
-                        style = if (uiState.selectedTable == table) {
-                            MaterialTheme.typography.bodyLarge
-                        } else {
-                            MaterialTheme.typography.bodyMedium
+                Text("Source table", style = MaterialTheme.typography.titleSmall)
+                uiState.availableTables.forEach { table ->
+                    val selected = uiState.selectedTable == table
+                    SelectableCardSurface(
+                        selected = selected,
+                        onClick = { viewModel.selectTable(table) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("creator-table-${table.tableName}")
+                    ) {
+                        Column {
+                            Text(
+                                text = table.displayName,
+                                style = if (selected) {
+                                    MaterialTheme.typography.bodyLarge
+                                } else {
+                                    MaterialTheme.typography.bodyMedium
+                                }
+                            )
+                            Text(
+                                text = table.tableName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
+                    }
+                }
+
+                CreatorSelectionSummary(
+                    label = "Selected table",
+                    value = uiState.selectedTable?.displayName
+                )
+            }
+
+            CreatorSectionCard(
+                title = "Axes & Aggregation",
+                subtitle = if (uiState.selectedTable == null) {
+                    "Pick a table to configure axes and summary behavior."
+                } else {
+                    "Map the columns and choose how values are summarized."
+                }
+            ) {
+                val selectedTable = uiState.selectedTable
+                if (selectedTable == null) {
+                    Text(
+                        text = "Select a table first to configure axes and aggregation.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    CreatorColumnPickerSection(
+                        tableName = selectedTable.tableName,
+                        columns = selectedTable.columns,
+                        selectedXColumn = uiState.selectedXColumn,
+                        selectedYColumn = uiState.selectedYColumn,
+                        onXColumnSelected = { col -> viewModel.selectXColumn(col) },
+                        onYColumnSelected = { col -> viewModel.selectYColumn(col) },
+                        columnLabel = { columnName ->
+                            Prism.resolveColumnLabel(selectedTable.tableName, columnName)
+                        }
+                    )
+
+                    Text("Chart Type", style = MaterialTheme.typography.titleSmall)
+                    SelectionCardRow(
+                        items = ChartType.entries,
+                        selectedItem = uiState.chartType,
+                        onItemSelected = { viewModel.setChartType(it) },
+                        itemLabel = { chartType ->
+                            chartType.name.lowercase().replaceFirstChar { ch -> ch.uppercase() }
+                        },
+                        itemTag = { chartType -> "creator-chart-type-${chartType.name.lowercase()}" }
+                    )
+
+                    Text("Aggregation", style = MaterialTheme.typography.titleSmall)
+                    val aggregations = listOf(Aggregation.COUNT, Aggregation.SUM, Aggregation.AVG)
+                    SelectionCardRow(
+                        items = aggregations,
+                        selectedItem = uiState.aggregation,
+                        onItemSelected = { viewModel.setAggregation(it) },
+                        itemLabel = { aggregation ->
+                            aggregation.name.lowercase().replaceFirstChar { ch -> ch.uppercase() }
+                        },
+                        itemTag = { aggregation -> "creator-aggregation-${aggregation.name.lowercase()}" }
                     )
                 }
             }
 
-            uiState.selectedTable?.let { table ->
-                CreatorColumnPickerSection(
-                    tableName = table.tableName,
-                    columns = table.columns,
-                    selectedXColumn = uiState.selectedXColumn,
-                    selectedYColumn = uiState.selectedYColumn,
-                    onXColumnSelected = { col -> viewModel.selectXColumn(col) },
-                    onYColumnSelected = { col -> viewModel.selectYColumn(col) },
-                    columnLabel = { columnName ->
-                        Prism.resolveColumnLabel(table.tableName, columnName)
-                    }
-                )
-            }
-
-            Text("Chart Type", style = MaterialTheme.typography.titleSmall)
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                ChartType.entries.forEachIndexed { index, type ->
-                    SegmentedButton(
-                        selected = uiState.chartType == type,
-                        onClick = { viewModel.setChartType(type) },
-                        shape = SegmentedButtonDefaults.itemShape(index, ChartType.entries.size)
-                    ) {
-                        Text(type.name)
-                    }
-                }
-            }
-
-            Text("Aggregation", style = MaterialTheme.typography.titleSmall)
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                val aggregations = listOf(Aggregation.COUNT, Aggregation.SUM, Aggregation.AVG)
-                aggregations.forEachIndexed { index, agg ->
-                    SegmentedButton(
-                        selected = uiState.aggregation == agg,
-                        onClick = { viewModel.setAggregation(agg) },
-                        shape = SegmentedButtonDefaults.itemShape(index, aggregations.size)
-                    ) {
-                        Text(agg.name)
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            CreatorSectionCard(
+                title = "Filters",
+                subtitle = "Refine the records before previewing the chart."
             ) {
-                OutlinedButton(onClick = { viewModel.preview() }, modifier = Modifier.weight(1f)) {
-                    Text("Preview")
-                }
-                Button(onClick = { viewModel.save(onSave) }, modifier = Modifier.weight(1f)) {
-                    Text("Save")
+                val selectedTable = uiState.selectedTable
+                if (selectedTable == null) {
+                    Text(
+                        text = "Select a table first to configure filters.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    FilterBuilderSection(
+                        draft = uiState.filterDraft,
+                        columns = selectedTable.columns,
+                        validation = uiState.filterValidation,
+                        onAction = { action -> viewModel.onFilterAction(action) }
+                    )
                 }
             }
 
-            if (uiState.chartType == ChartType.TABLE) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(220.dp)
-                ) {
-                    when {
-                        isTablePreviewLoading -> {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator()
+            CreatorSectionCard(
+                title = "Preview",
+                subtitle = "See the chart before saving."
+            ) {
+                if (uiState.chartType == ChartType.TABLE) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp)
+                    ) {
+                        when {
+                            isTablePreviewLoading -> {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator()
+                                }
                             }
-                        }
 
-                        tablePreviewErrorMessage != null -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(12.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = tablePreviewErrorMessage ?: "Unable to load table preview",
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
+                            tablePreviewErrorMessage != null -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = tablePreviewErrorMessage
+                                            ?: "Unable to load table preview",
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
                             }
-                        }
 
-                        tablePreviewPage != null -> {
-                            tablePreviewPage?.let { page ->
-                                uiState.selectedTable?.let { table ->
-                                    PrismTableChart(
-                                        page = page,
-                                        modifier = Modifier.fillMaxSize(),
-                                        theme = chartTheme,
-                                        columnLabel = { columnName ->
-                                            Prism.resolveColumnLabel(table.tableName, columnName)
-                                        },
-                                        cellValue = { column, rawValue ->
-                                            UiDisplayValueResolver.resolveDisplayValue(
-                                                schemas = schemas,
-                                                tableName = table.tableName,
-                                                columnName = column,
-                                                rawValue = rawValue
-                                            )
-                                        }
+                            tablePreviewPage != null -> {
+                                tablePreviewPage?.let { page ->
+                                    uiState.selectedTable?.let { table ->
+                                        PrismTableChart(
+                                            page = page,
+                                            modifier = Modifier.fillMaxSize(),
+                                            theme = chartTheme,
+                                            columnLabel = { columnName ->
+                                                Prism.resolveColumnLabel(table.tableName, columnName)
+                                            },
+                                            cellValue = { column, rawValue ->
+                                                UiDisplayValueResolver.resolveDisplayValue(
+                                                    schemas = schemas,
+                                                    tableName = table.tableName,
+                                                    columnName = column,
+                                                    rawValue = rawValue
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            else -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "No table data available",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
                         }
-
-                        else -> {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(12.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "No table data available",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
                     }
-                }
-            } else {
-                uiState.previewData?.let { data ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(16f / 9f)
-                    ) {
-                        Box(modifier = Modifier.padding(8.dp)) {
+                } else {
+                    uiState.previewData?.let { data ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
+                        ) {
                             val chartValueFormatter = ChartDisplayValueFormatterProvider.buildChartValueFormatter(
                                 schemas = schemas,
                                 tableName = uiState.selectedTable?.tableName ?: "",
@@ -314,16 +362,19 @@ fun PrismChartCreatorScreen(
                                     theme = chartTheme,
                                     valueFormatter = chartValueFormatter
                                 )
+
                                 ChartType.BAR -> PrismBarChart(
                                     data = data,
                                     theme = chartTheme,
                                     valueFormatter = chartValueFormatter
                                 )
+
                                 ChartType.PIE -> PrismPieChart(
                                     data = data,
                                     theme = chartTheme,
                                     valueFormatter = chartValueFormatter
                                 )
+
                                 ChartType.TABLE -> Unit
                             }
                         }
@@ -331,11 +382,62 @@ fun PrismChartCreatorScreen(
                 }
             }
 
-            OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-                Text("Cancel")
-            }
+            CreatorSectionCard(
+                title = "Actions",
+                subtitle = "Preview or save when the configuration looks right."
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val isFilterValid = uiState.filterValidation == FilterTreeValidationState.Valid
+                    OutlinedButton(
+                        onClick = { viewModel.preview() },
+                        enabled = isFilterValid,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Preview")
+                    }
+                    Button(
+                        onClick = { viewModel.save(onSave) },
+                        enabled = isFilterValid,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Save")
+                    }
+                }
 
-            Spacer(modifier = Modifier.height(32.dp))
+                OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
+                    Text("Cancel")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> SelectionCardRow(
+    items: List<T>,
+    selectedItem: T,
+    onItemSelected: (T) -> Unit,
+    itemLabel: (T) -> String,
+    itemTag: (T) -> String
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        items.forEach { item ->
+            val selected = item == selectedItem
+            SelectableCardSurface(
+                selected = selected,
+                onClick = { onItemSelected(item) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(itemTag(item))
+            ) {
+                Text(text = itemLabel(item))
+            }
         }
     }
 }

@@ -41,7 +41,7 @@ class ChartQueryTest {
     }
 
     @Test
-    fun `fromConfig flattens nested filterExpression into legacy filters`() {
+    fun `fromConfig does not mirror nested filterExpression into legacy filters`() {
         val nested = FilterGroup(
             operator = FilterGroupOperator.OR,
             children = listOf(
@@ -53,9 +53,6 @@ class ChartQueryTest {
         val query = ChartQuery.fromConfig(baseConfig(filterExpression = nested))
 
         query.filterExpression shouldBe nested
-        query.filters shouldBe listOf(
-            Filter("category", FilterOperator.EQUALS, "Food"),
-            Filter("category", FilterOperator.EQUALS, "Travel")
-        )
+        query.filters shouldBe emptyList()
     }
 }

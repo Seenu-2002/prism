@@ -9,8 +9,23 @@ import dev.seenu.prism.core.model.ChartType
 import dev.seenu.prism.core.model.ColumnSchema
 import dev.seenu.prism.core.model.TableSchema
 import dev.seenu.prism.core.query.Aggregation
+import dev.seenu.prism.core.query.Filter
+import dev.seenu.prism.core.query.FilterExpression
+import dev.seenu.prism.core.query.FilterGroup
+import dev.seenu.prism.core.query.FilterOperator
 import dev.seenu.prism.core.query.SortOrder
+import dev.seenu.prism.core.query.legacyFiltersForCompatibility
 import dev.seenu.prism.core.result.PrismResult
+import dev.seenu.prism.ui.creator.filter.FilterDraftAction
+import dev.seenu.prism.ui.creator.filter.FilterTreeValidationState
+import dev.seenu.prism.ui.creator.filter.addGroup
+import dev.seenu.prism.ui.creator.filter.addRule
+import dev.seenu.prism.ui.creator.filter.canonicalizeFilterDraft
+import dev.seenu.prism.ui.creator.filter.collapseIfEmpty
+import dev.seenu.prism.ui.creator.filter.removeNode
+import dev.seenu.prism.ui.creator.filter.updateGroupOperator
+import dev.seenu.prism.ui.creator.filter.updateRule
+import dev.seenu.prism.ui.creator.filter.validateFilterDraft
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,9 +56,20 @@ class ChartCreatorViewModel : ViewModel() {
             when (val result = Prism.schemaProvider.discoverSchema()) {
                 is PrismResult.Success -> {
                     logger.info(TAG, "Loaded ${result.data.size} tables: ${result.data.map { it.tableName }}")
-                    _uiState.value = _uiState.value.copy(
+                    val current = _uiState.value
+                    // A schema refresh does not clear an in-progress filter draft; it revalidates
+                    // the existing tree against the (possibly changed) columns of the same table.
+                    val refreshedTable = current.selectedTable?.let { selected ->
+                        result.data.find { it.tableName == selected.tableName }
+                    }
+                    _uiState.value = current.copy(
                         availableTables = result.data,
-                        isLoading = false
+                        isLoading = false,
+                        selectedTable = refreshedTable ?: current.selectedTable,
+                        filterValidation = validateFilterDraft(
+                            current.filterDraft,
+                            refreshedTable?.columns ?: current.selectedTable?.columns.orEmpty()
+                        )
                     )
                 }
                 is PrismResult.Error -> {
@@ -60,11 +86,43 @@ class ChartCreatorViewModel : ViewModel() {
     /** Selects a table for the chart. */
     fun selectTable(table: TableSchema) {
         logger.debug(TAG, "Table selected: '${table.tableName}' with ${table.columns.size} columns")
+        // Filters are table-specific, so switching tables resets the filter draft.
         _uiState.value = _uiState.value.copy(
             selectedTable = table,
             selectedXColumn = null,
             selectedYColumn = null,
-            previewData = null
+            previewData = null,
+            filterDraft = null,
+            filterValidation = FilterTreeValidationState.Valid
+        )
+    }
+
+    /**
+     * Applies a [FilterDraftAction] to the in-progress filter draft, then revalidates it
+     * against the columns of the currently selected table.
+     *
+     * Deleting the last rule or group collapses the draft back to `null` instead of
+     * leaving an empty tree behind (see [collapseIfEmpty]).
+     */
+    fun onFilterAction(action: FilterDraftAction) {
+        val state = _uiState.value
+        val columns = state.selectedTable?.columns.orEmpty()
+
+        val updatedDraft = when (action) {
+            is FilterDraftAction.AddRule ->
+                state.filterDraft.addRule(action.path, Filter("", FilterOperator.EQUALS, ""))
+            is FilterDraftAction.AddGroup -> state.filterDraft.addGroup(action.path)
+            is FilterDraftAction.UpdateRule -> state.filterDraft.updateRule(action.path, action.rule)
+            is FilterDraftAction.UpdateGroupOperator ->
+                state.filterDraft.updateGroupOperator(action.path, action.operator)
+            is FilterDraftAction.RemoveNode -> state.filterDraft.removeNode(action.path)
+            FilterDraftAction.Clear -> null
+        }.collapseIfEmpty()
+
+        logger.debug(TAG, "Filter draft action applied: $action")
+        _uiState.value = state.copy(
+            filterDraft = updatedDraft,
+            filterValidation = validateFilterDraft(updatedDraft, columns)
         )
     }
 
@@ -101,7 +159,11 @@ class ChartCreatorViewModel : ViewModel() {
     fun preview() {
         val state = _uiState.value
         val config = buildConfig(state) ?: run {
-            logger.warn(TAG, "Preview aborted: incomplete configuration (table, X, or Y column not selected)")
+            logger.warn(
+                TAG,
+                "Preview aborted: incomplete configuration (table, X, or Y column not selected) " +
+                    "or invalid filter draft (${state.filterValidation})"
+            )
             return
         }
 
@@ -124,7 +186,7 @@ class ChartCreatorViewModel : ViewModel() {
     fun save(onSaved: (ChartConfig) -> Unit) {
         val state = _uiState.value
         val config = buildConfig(state) ?: run {
-            logger.warn(TAG, "Save aborted: incomplete configuration")
+            logger.warn(TAG, "Save aborted: incomplete configuration or invalid filter draft (${state.filterValidation})")
             return
         }
 
@@ -147,6 +209,15 @@ class ChartCreatorViewModel : ViewModel() {
         val table = state.selectedTable ?: return null
         val xCol = state.selectedXColumn ?: return null
         val yCol = state.selectedYColumn ?: return null
+        if (state.filterValidation != FilterTreeValidationState.Valid) return null
+
+        // The draft is the single source of truth for filtering; canonicalize it into the
+        // ChartConfig.filterExpression tree and mirror it into the legacy `filters` field
+        // only when it is a flat AND-of-rules, so older readers can still understand it.
+        val canonicalFilterExpression = state.filterDraft?.let {
+            canonicalizeFilterDraft(it, table.columns)
+        }
+        val legacyFilters = (canonicalFilterExpression as? FilterGroup).legacyFiltersForCompatibility()
 
         return ChartConfig(
             id = UUID.randomUUID().toString(),
@@ -156,7 +227,9 @@ class ChartCreatorViewModel : ViewModel() {
             xAxisColumn = xCol.columnName,
             yAxisColumn = yCol.columnName,
             aggregation = state.aggregation,
-            sortOrder = SortOrder.NONE
+            filters = legacyFilters,
+            sortOrder = SortOrder.NONE,
+            filterExpression = canonicalFilterExpression
         )
     }
 
@@ -167,6 +240,12 @@ class ChartCreatorViewModel : ViewModel() {
 
 /**
  * UI state for the chart creator screen.
+ *
+ * @property filterDraft The in-progress filter tree edited via [ChartCreatorViewModel.onFilterAction],
+ *   or `null` when no filters have been configured. Only normalized/canonicalized into
+ *   `ChartConfig.filterExpression` at preview/save time.
+ * @property filterValidation The current [FilterTreeValidationState] for [filterDraft]. Preview
+ *   and save are both blocked while this is [FilterTreeValidationState.Invalid].
  */
 data class ChartCreatorUiState(
     val isLoading: Boolean = true,
@@ -178,5 +257,7 @@ data class ChartCreatorUiState(
     val aggregation: Aggregation = Aggregation.COUNT,
     val title: String = "",
     val previewData: ChartData? = null,
-    val error: String? = null
+    val error: String? = null,
+    val filterDraft: FilterExpression? = null,
+    val filterValidation: FilterTreeValidationState = FilterTreeValidationState.Valid
 )

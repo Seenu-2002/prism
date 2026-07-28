@@ -4,6 +4,7 @@ import dev.seenu.prism.core.contracts.ChartConfigStore
 import dev.seenu.prism.core.logging.NoOpPrismLogger
 import dev.seenu.prism.core.logging.PrismLogger
 import dev.seenu.prism.core.model.ChartConfig
+import dev.seenu.prism.core.query.FilterTreeJson
 import dev.seenu.prism.core.result.PrismException
 import dev.seenu.prism.core.result.PrismResult
 import dev.seenu.prism.db.room.internal.ChartConfigDao
@@ -14,7 +15,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 /**
  * Room implementation of [ChartConfigStore].
@@ -31,17 +31,12 @@ internal class RoomChartConfigStore(
     private val logger: PrismLogger = NoOpPrismLogger
 ) : ChartConfigStore {
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
-
     override fun getChartConfigs(): Flow<List<ChartConfig>> {
         logger.debug(TAG, "Observing chart configurations")
         return dao.observeAll().map { entities ->
             entities.mapNotNull { entity ->
                 try {
-                    json.decodeFromString<ChartConfig>(entity.configJson)
+                    FilterTreeJson.json.decodeFromString<ChartConfig>(entity.configJson)
                 } catch (e: Exception) {
                     logger.warn(TAG, "Skipping corrupt chart config entry id=${entity.id}", e)
                     null
@@ -58,7 +53,7 @@ internal class RoomChartConfigStore(
                 logger.debug(TAG, "Saving chart config id=${config.id} title='${config.title}'")
                 val entity = ChartConfigEntity(
                     id = config.id,
-                    configJson = json.encodeToString(config),
+                    configJson = FilterTreeJson.json.encodeToString(config),
                     updatedAt = System.currentTimeMillis()
                 )
                 dao.upsert(entity)

@@ -14,8 +14,9 @@ import dev.seenu.prism.core.model.ChartConfig
  * @property selectColumns The columns to include in the result set.
  * @property aggregation The [Aggregation] function to apply.
  * @property groupByColumns Columns to group by before aggregation.
- * @property filters The legacy flat list of [Filter] conditions (applied as WHERE clauses),
- *   flattened from the canonical [filterExpression] for backward compatibility.
+ * @property filters The legacy flat list of [Filter] conditions (applied as WHERE clauses).
+ *   Mirrors the canonical [filterExpression] only when it is a flat `AND` group of
+ *   [Filter] leaves; otherwise it is empty. See [ChartConfigExtensions.legacyFiltersForCompatibility].
  * @property sortOrder The [SortOrder] for results.
  * @property limit Optional maximum number of results.
  * @property filterExpression The canonical [FilterGroup] filter tree resolved from
@@ -59,7 +60,7 @@ data class ChartQuery(
                 selectColumns = selectColumns,
                 aggregation = config.aggregation,
                 groupByColumns = groupByColumns,
-                filters = canonicalFilterExpression.flattenFilters(),
+                filters = canonicalFilterExpression.legacyFiltersForCompatibility(),
                 sortOrder = config.sortOrder,
                 limit = config.limit,
                 filterExpression = canonicalFilterExpression

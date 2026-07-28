@@ -10,7 +10,6 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import org.junit.Rule
 import org.junit.Test
@@ -102,7 +101,7 @@ class SelectableCardSurfaceTest {
             }
         }
 
-        rule.onNodeWithContentDescription("Selected", useUnmergedTree = true)
+        rule.onNodeWithTag("selectable-card-surface-check-icon", useUnmergedTree = true)
             .assertDoesNotExist()
     }
 
@@ -120,7 +119,7 @@ class SelectableCardSurfaceTest {
             }
         }
 
-        rule.onNodeWithContentDescription("Selected", useUnmergedTree = true)
+        rule.onNodeWithTag("selectable-card-surface-check-icon", useUnmergedTree = true)
             .assertExists()
     }
 }
