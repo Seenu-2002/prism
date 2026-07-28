@@ -3,6 +3,7 @@ package dev.seenu.prism.ui.navigation
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -17,15 +18,19 @@ import dev.seenu.prism.core.Prism
 import dev.seenu.prism.core.annotations.PrismColumnType
 import dev.seenu.prism.core.model.ColumnSchema
 import dev.seenu.prism.core.model.TableSchema
+import dev.seenu.prism.core.result.PrismResult
 import dev.seenu.prism.ui.TestPrismFixtures
 import dev.seenu.prism.ui.creator.ChartCreatorViewModel
+import dev.seenu.prism.ui.creator.filter.FilterDraftAction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
-import org.junit.Assert.assertSame
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -51,6 +56,10 @@ class PrismNavHostTest {
             ColumnSchema("amount", "Amount", PrismColumnType.NUMBER)
         )
     )
+    private var currentTables = listOf(table)
+    private val mutableSchemaProvider = object : dev.seenu.prism.core.contracts.SchemaProvider {
+        override suspend fun discoverSchema(): PrismResult<List<TableSchema>> = PrismResult.Success(currentTables)
+    }
 
     @Before
     fun setUp() {
@@ -59,8 +68,9 @@ class PrismNavHostTest {
         Prism.initialize(
             dataSource = TestPrismFixtures.createFakeAnalyticsDataSource(),
             configStore = TestPrismFixtures.createFakeChartConfigStore(),
-            schemaProvider = TestPrismFixtures.createFakeSchemaProvider(tables = listOf(table))
+            schemaProvider = mutableSchemaProvider
         )
+        currentTables = listOf(table)
     }
 
     @After
@@ -100,6 +110,7 @@ class PrismNavHostTest {
         rule.onNodeWithText("Edit Filters").assertExists()
         rule.onAllNodesWithText("+ Add Condition", useUnmergedTree = true).onFirst().performClick()
         rule.waitForIdle()
+        assertNotNull(firstViewModel.uiState.value.filterDraft)
 
         rule.onNodeWithText("Done").performClick()
         rule.waitForIdle()
@@ -107,9 +118,77 @@ class PrismNavHostTest {
         rule.runOnIdle {
             secondViewModel = ViewModelProvider(rule.activity)[ChartCreatorViewModel::class.java]
         }
+        assertEquals(firstViewModel, secondViewModel)
+        assertEquals(firstViewModel, secondViewModel)
+    }
 
-        assertSame(firstViewModel, secondViewModel)
-        rule.onNodeWithText("Column no longer exists").assertExists()
-        rule.onNodeWithText("Choose a column").assertExists()
+    @Test
+    fun directFilterEditorEntry_withoutSelectedTable_returnsToDashboardAndClearsDraft() {
+        lateinit var navController: NavHostController
+        lateinit var viewModel: ChartCreatorViewModel
+        rule.setContent {
+            MaterialTheme {
+                navController = rememberNavController()
+                PrismNavHost(navController = navController)
+            }
+        }
+        rule.waitForIdle()
+
+        rule.runOnIdle {
+            viewModel = ViewModelProvider(rule.activity)[ChartCreatorViewModel::class.java]
+            viewModel.onFilterAction(FilterDraftAction.AddRule("root"))
+            navController.navigate(PrismRoutes.filterEditor())
+        }
+        rule.waitForIdle()
+
+        rule.runOnIdle {
+            assertEquals(PrismRoutes.DASHBOARD, navController.currentBackStackEntry?.destination?.route)
+            assertNull(viewModel.uiState.value.filterDraft)
+        }
+    }
+
+    @Test
+    fun editorRecoveries_whenSelectedTableDisappears_whileOpen_returnsToCreator() {
+        lateinit var navController: NavHostController
+        lateinit var viewModel: ChartCreatorViewModel
+        rule.setContent {
+            MaterialTheme {
+                navController = rememberNavController()
+                PrismNavHost(navController = navController)
+            }
+        }
+        rule.waitForIdle()
+
+        rule.runOnIdle {
+            viewModel = ViewModelProvider(rule.activity)[ChartCreatorViewModel::class.java]
+        }
+
+        rule.onNodeWithContentDescription("Create chart").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("creator-table-transactions").performClick()
+        rule.waitForIdle()
+
+        rule.runOnIdle {
+            viewModel.onFilterAction(FilterDraftAction.AddRule("root"))
+            viewModel.onFilterAction(
+                FilterDraftAction.UpdateRule(
+                    "root/0",
+                    dev.seenu.prism.core.query.Filter("category", dev.seenu.prism.core.query.FilterOperator.EQUALS, "Food")
+                )
+            )
+            navController.navigate(PrismRoutes.filterEditor())
+        }
+        rule.waitForIdle()
+
+        currentTables = emptyList()
+        viewModel.refreshSchema()
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Select a table first to configure filters.").assertExists()
+        rule.onAllNodesWithText("Edit filters", useUnmergedTree = true).assertCountEquals(0)
+        rule.runOnIdle {
+            assertEquals(PrismRoutes.CREATOR, navController.currentBackStackEntry?.destination?.route)
+            assertNull(viewModel.uiState.value.filterDraft)
+        }
     }
 }

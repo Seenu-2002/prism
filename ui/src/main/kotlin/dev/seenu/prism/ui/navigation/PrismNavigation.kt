@@ -3,6 +3,9 @@ package dev.seenu.prism.ui.navigation
 import android.util.Log
 import android.util.Base64
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -14,6 +17,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.seenu.prism.ui.creator.ChartCreatorViewModel
 import dev.seenu.prism.ui.creator.PrismChartCreatorScreen
 import dev.seenu.prism.ui.creator.PrismChartFilterEditorScreen
+import dev.seenu.prism.ui.creator.filter.FilterDraftAction
 import dev.seenu.prism.ui.dashboard.PrismDashboardScreen
 import dev.seenu.prism.ui.detail.PrismChartDetailScreen
 import dev.seenu.prism.ui.detail.PrismDrilldownRecordsScreen
@@ -111,10 +115,12 @@ object PrismRoutes {
     }
 
     internal fun recoverFromInvalidFilterEditorEntry(
+        clearCreatorDraft: () -> Unit,
         popBackStack: () -> Boolean,
         resetCreatorSession: () -> Unit,
         navigateToDashboard: () -> Unit
     ) {
+        clearCreatorDraft()
         if (!popBackStack()) {
             resetCreatorSession()
             navigateToDashboard()
@@ -137,6 +143,7 @@ fun PrismNavHost(
     navController: NavHostController = rememberNavController()
 ) {
     val chartCreatorViewModel: ChartCreatorViewModel = viewModel()
+    val creatorUiState by chartCreatorViewModel.uiState.collectAsState()
 
     NavHost(
         navController = navController,
@@ -178,17 +185,20 @@ fun PrismNavHost(
         }
 
         composable(PrismRoutes.FILTER_EDITOR) {
-            val selectedTable = chartCreatorViewModel.uiState.value.selectedTable
+            val selectedTable = creatorUiState.selectedTable
             if (selectedTable == null) {
-                Log.w(
-                    "PrismNavigation",
-                    "Ignoring filter editor navigation because no table is selected"
-                )
-                PrismRoutes.recoverFromInvalidFilterEditorEntry(
-                    popBackStack = { navController.popBackStack() },
-                    resetCreatorSession = { chartCreatorViewModel.reset() },
-                    navigateToDashboard = { navController.navigate(PrismRoutes.DASHBOARD) }
-                )
+                LaunchedEffect(creatorUiState.selectedTable?.tableName ?: "missing") {
+                    Log.w(
+                        "PrismNavigation",
+                        "Ignoring filter editor navigation because no table is selected"
+                    )
+                    PrismRoutes.recoverFromInvalidFilterEditorEntry(
+                        clearCreatorDraft = { chartCreatorViewModel.onFilterAction(FilterDraftAction.Clear) },
+                        popBackStack = { navController.popBackStack() },
+                        resetCreatorSession = { chartCreatorViewModel.reset() },
+                        navigateToDashboard = { navController.navigate(PrismRoutes.DASHBOARD) }
+                    )
+                }
                 return@composable
             }
 

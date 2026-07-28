@@ -6,9 +6,12 @@ import dev.seenu.prism.core.query.Filter
 import dev.seenu.prism.core.query.FilterGroup
 import dev.seenu.prism.core.query.FilterGroupOperator
 import dev.seenu.prism.core.query.FilterOperator
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import dev.seenu.prism.core.model.TableSchema
+import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
 
 class FilterSummaryRendererTest {
 
@@ -24,7 +27,7 @@ class FilterSummaryRendererTest {
     fun renderFilterSummary_rendersSingleRuleCopy() {
         val draft = Filter("category", FilterOperator.EQUALS, "Food")
 
-        assertEquals("Category = Food", renderFilterSummary(draft, columns))
+        assertEquals("Category = Food", renderFilterSummary(draft, "transactions", columns))
     }
 
     @Test
@@ -34,7 +37,7 @@ class FilterSummaryRendererTest {
             listOf(Filter("amount", FilterOperator.GREATER_THAN, "12.500"))
         )
 
-        assertEquals("Amount > 12.5", renderFilterSummary(draft, columns))
+        assertEquals("Amount > 12.5", renderFilterSummary(draft, "transactions", columns))
     }
 
     @Test
@@ -54,8 +57,8 @@ class FilterSummaryRendererTest {
         )
 
         assertEquals(
-            "Match ALL (AND)(Category = Food, Match ANY (OR)(Amount > 100, Deleted At is not null))",
-            renderFilterSummary(draft, columns)
+            "Category = Food AND (Amount > 100 OR Deleted At is not empty)",
+            renderFilterSummary(draft, "transactions", columns)
         )
     }
 
@@ -63,14 +66,14 @@ class FilterSummaryRendererTest {
     fun renderFilterSummary_rendersEmptyGroupPlaceholder() {
         val draft = FilterGroup(FilterGroupOperator.OR, emptyList())
 
-        assertEquals("Match ANY (OR)(<empty group>)", renderFilterSummary(draft, columns))
+        assertEquals("Empty group", renderFilterSummary(draft, "transactions", columns))
     }
 
     @Test
     fun renderFilterSummary_collapsesMissingColumn() {
         val draft = Filter("missing", FilterOperator.EQUALS, "Food")
 
-        assertEquals("Column no longer exists", renderFilterSummary(draft, columns))
+        assertEquals("Column no longer exists", renderFilterSummary(draft, "transactions", columns))
     }
 
     @Test
@@ -78,10 +81,24 @@ class FilterSummaryRendererTest {
         val numberRule = Filter("amount", FilterOperator.EQUALS, "0012.3400")
         val booleanRule = Filter("is_active", FilterOperator.EQUALS, "TRUE")
         val dateRule = Filter("created_at", FilterOperator.EQUALS, "1704067200000")
+        val schemas = listOf(
+            TableSchema(
+                tableName = "transactions",
+                displayName = "Transactions",
+                columns = columns
+            )
+        )
+        val expectedDate = UiDisplayValueResolver.resolveDisplayValue(
+            schemas = schemas,
+            tableName = "transactions",
+            columnName = "created_at",
+            rawValue = "1704067200000"
+        )
 
-        assertEquals("Amount = 12.34", renderFilterSummary(numberRule, columns))
-        assertEquals("Is Active = true", renderFilterSummary(booleanRule, columns))
-        assertEquals("Created At = 1704067200000", renderFilterSummary(dateRule, columns))
+        assertEquals("Amount = 12.34", renderFilterSummary(numberRule, "transactions", columns))
+        assertEquals("Is Active = true", renderFilterSummary(booleanRule, "transactions", columns))
+        assertTrue(expectedDate != null)
+        assertEquals("Created At = $expectedDate", renderFilterSummary(dateRule, "transactions", columns))
     }
 
     @Test
@@ -91,7 +108,14 @@ class FilterSummaryRendererTest {
             listOf(Filter("amount", FilterOperator.GREATER_THAN, ""))
         )
 
-        assertEquals("Amount > <missing value>", renderFilterSummary(draft, columns))
+        assertEquals("Amount > [Enter value]", renderFilterSummary(draft, "transactions", columns))
+    }
+
+    @Test
+    fun renderFilterSummary_rendersUnresolvedColumnPlaceholder() {
+        val draft = Filter("", FilterOperator.EQUALS, "Food")
+
+        assertEquals("[Choose column]", renderFilterSummary(draft, "transactions", columns))
     }
 
     @Test

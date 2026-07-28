@@ -145,9 +145,52 @@ class PrismChartCreatorScreenUiTest {
         }
         rule.waitForIdle()
 
-        rule.onNodeWithText("Column no longer exists").assertExists()
+        rule.onNodeWithText("[Choose column]").assertExists()
         rule.onNodeWithText("Choose a column").assertExists()
         rule.onNodeWithText("Edit filters").assertExists()
+    }
+
+    @Test
+    fun creatorScreen_showsEmptyFiltersPrompt_whenSelectedTableDisappears() {
+        var currentTables = listOf(table)
+        Prism.reset()
+        Prism.initialize(
+            dataSource = TestPrismFixtures.createFakeAnalyticsDataSource(),
+            configStore = TestPrismFixtures.createFakeChartConfigStore(),
+            schemaProvider = object : dev.seenu.prism.core.contracts.SchemaProvider {
+                override suspend fun discoverSchema() =
+                    dev.seenu.prism.core.result.PrismResult.Success(currentTables)
+            }
+        )
+
+        val viewModel = ChartCreatorViewModel()
+        viewModel.selectTable(table)
+        viewModel.onFilterAction(dev.seenu.prism.ui.creator.filter.FilterDraftAction.AddRule("root"))
+        viewModel.onFilterAction(
+            dev.seenu.prism.ui.creator.filter.FilterDraftAction.UpdateRule(
+                "root/0",
+                Filter("category", FilterOperator.EQUALS, "Food")
+            )
+        )
+
+        rule.setContent {
+            MaterialTheme {
+                PrismChartCreatorScreen(
+                    onSave = {},
+                    onCancel = {},
+                    onEditFilters = {},
+                    viewModel = viewModel
+                )
+            }
+        }
+        rule.waitForIdle()
+
+        currentTables = emptyList()
+        viewModel.refreshSchema()
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Select a table first to configure filters.").assertExists()
+        rule.onAllNodesWithText("Edit filters", useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test

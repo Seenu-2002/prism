@@ -176,4 +176,21 @@ class PrismChartFilterEditorScreenTest {
         assertEquals(1, backCalls)
         assertNotNull(viewModel.uiState.value.filterDraft)
     }
+
+    @Test
+    fun filterEditorScreen_showsPlaceholder_whenNoTableIsSelected() {
+        val viewModel = ChartCreatorViewModel()
+
+        rule.setContent {
+            MaterialTheme {
+                PrismChartFilterEditorScreen(
+                    onBack = {},
+                    viewModel = viewModel
+                )
+            }
+        }
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Select a table first to configure filters.").assertExists()
+    }
 }

@@ -17,6 +17,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,7 +49,26 @@ fun PrismChartFilterEditorScreen(
     viewModel: ChartCreatorViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    val selectedTable = uiState.selectedTable ?: return
+    LaunchedEffect(Unit) {
+        viewModel.refreshSchema()
+    }
+
+    val selectedTable = uiState.selectedTable
+    if (selectedTable == null) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Select a table first to configure filters.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        return
+    }
     val isDraftValid = uiState.filterValidation == FilterTreeValidationState.Valid
 
     Scaffold(

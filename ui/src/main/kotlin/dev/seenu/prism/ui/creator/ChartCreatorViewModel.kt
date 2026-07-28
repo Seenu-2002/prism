@@ -47,10 +47,17 @@ class ChartCreatorViewModel : ViewModel() {
 
     init {
         logger.debug(TAG, "Initializing ChartCreatorViewModel")
-        loadTables()
+        refreshSchema()
     }
 
-    private fun loadTables() {
+    /**
+     * Reloads the available tables and revalidates the current creator draft.
+     *
+     * If the previously selected table disappears, the creator flow is cleared back to its
+     * initial state. If the table still exists but its columns changed, the draft is kept and
+     * revalidated against the refreshed schema.
+     */
+    fun refreshSchema() {
         viewModelScope.launch {
             logger.debug(TAG, "Loading available tables")
             when (val result = Prism.schemaProvider.discoverSchema()) {
@@ -62,14 +69,28 @@ class ChartCreatorViewModel : ViewModel() {
                     val refreshedTable = current.selectedTable?.let { selected ->
                         result.data.find { it.tableName == selected.tableName }
                     }
+                    val isSelectedTableMissing = current.selectedTable != null && refreshedTable == null
                     _uiState.value = current.copy(
                         availableTables = result.data,
                         isLoading = false,
-                        selectedTable = refreshedTable ?: current.selectedTable,
-                        filterValidation = validateFilterDraft(
-                            current.filterDraft,
-                            refreshedTable?.columns ?: current.selectedTable?.columns.orEmpty()
-                        )
+                        selectedTable = when {
+                            isSelectedTableMissing -> null
+                            refreshedTable != null -> refreshedTable
+                            else -> current.selectedTable
+                        },
+                        selectedXColumn = if (isSelectedTableMissing) null else current.selectedXColumn,
+                        selectedYColumn = if (isSelectedTableMissing) null else current.selectedYColumn,
+                        previewData = if (isSelectedTableMissing) null else current.previewData,
+                        error = if (isSelectedTableMissing) null else current.error,
+                        filterDraft = if (isSelectedTableMissing) null else current.filterDraft,
+                        filterValidation = if (isSelectedTableMissing) {
+                            FilterTreeValidationState.Valid
+                        } else {
+                            validateFilterDraft(
+                                current.filterDraft,
+                                refreshedTable?.columns ?: current.selectedTable?.columns.orEmpty()
+                            )
+                        }
                     )
                 }
                 is PrismResult.Error -> {

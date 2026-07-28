@@ -87,6 +87,10 @@ fun PrismChartCreatorScreen(
     var schemas by remember { mutableStateOf(emptyList<dev.seenu.prism.core.model.TableSchema>()) }
 
     LaunchedEffect(Unit) {
+        viewModel.refreshSchema()
+    }
+
+    LaunchedEffect(Unit) {
         when (val schemaResult = Prism.schemaProvider.discoverSchema()) {
             is PrismResult.Success -> {
                 schemas = schemaResult.data
@@ -274,6 +278,7 @@ fun PrismChartCreatorScreen(
                 } else {
                     FilterSummaryRenderer(
                         draft = filterDraft,
+                        tableName = selectedTable.tableName,
                         columns = selectedTable.columns,
                         validation = uiState.filterValidation,
                         onEditFilters = onEditFilters

@@ -142,10 +142,12 @@ class PrismRoutesTest {
     @Test
     fun invalidFilterEditorRecovery_fallsBackToDashboardWhenPopBackStackFails() {
         var popBackStackCalled = 0
+        var clearCalled = 0
         var resetCalled = 0
         var navigateToDashboardCalled = 0
 
         PrismRoutes.recoverFromInvalidFilterEditorEntry(
+            clearCreatorDraft = { clearCalled++ },
             popBackStack = {
                 popBackStackCalled++
                 false
@@ -155,6 +157,7 @@ class PrismRoutesTest {
         )
 
         assertEquals(1, popBackStackCalled)
+        assertEquals(1, clearCalled)
         assertEquals(1, resetCalled)
         assertEquals(1, navigateToDashboardCalled)
     }
@@ -162,10 +165,12 @@ class PrismRoutesTest {
     @Test
     fun invalidFilterEditorRecovery_doesNotResetWhenPopBackStackSucceeds() {
         var popBackStackCalled = 0
+        var clearCalled = 0
         var resetCalled = 0
         var navigateToDashboardCalled = 0
 
         PrismRoutes.recoverFromInvalidFilterEditorEntry(
+            clearCreatorDraft = { clearCalled++ },
             popBackStack = {
                 popBackStackCalled++
                 true
@@ -174,6 +179,30 @@ class PrismRoutesTest {
             navigateToDashboard = { navigateToDashboardCalled++ }
         )
 
+        assertEquals(1, popBackStackCalled)
+        assertEquals(1, clearCalled)
+        assertEquals(0, resetCalled)
+        assertEquals(0, navigateToDashboardCalled)
+    }
+
+    @Test
+    fun invalidFilterEditorRecovery_navigatesBackWithoutResettingWhenCreatorStackExists() {
+        var clearCalled = 0
+        var popBackStackCalled = 0
+        var resetCalled = 0
+        var navigateToDashboardCalled = 0
+
+        PrismRoutes.recoverFromInvalidFilterEditorEntry(
+            clearCreatorDraft = { clearCalled++ },
+            popBackStack = {
+                popBackStackCalled++
+                true
+            },
+            resetCreatorSession = { resetCalled++ },
+            navigateToDashboard = { navigateToDashboardCalled++ }
+        )
+
+        assertEquals(1, clearCalled)
         assertEquals(1, popBackStackCalled)
         assertEquals(0, resetCalled)
         assertEquals(0, navigateToDashboardCalled)

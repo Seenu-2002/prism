@@ -146,6 +146,72 @@ class ChartCreatorViewModelTest {
     }
 
     @Test
+    fun refreshSchema_whenSelectedTableDisappears_clearsDraftAndSelection() {
+        var currentTables = listOf(table)
+        Prism.reset()
+        Prism.initialize(
+            dataSource = TestPrismFixtures.createFakeAnalyticsDataSource(),
+            configStore = TestPrismFixtures.createFakeChartConfigStore(),
+            schemaProvider = object : dev.seenu.prism.core.contracts.SchemaProvider {
+                override suspend fun discoverSchema() = PrismResult.Success(currentTables)
+            }
+        )
+
+        val viewModel = ChartCreatorViewModel()
+        viewModel.selectTable(table)
+        viewModel.onFilterAction(FilterDraftAction.AddRule(FilterDraftPath.ROOT))
+
+        currentTables = emptyList()
+        viewModel.refreshSchema()
+
+        val state = viewModel.uiState.value
+        assertNull(state.selectedTable)
+        assertNull(state.selectedXColumn)
+        assertNull(state.selectedYColumn)
+        assertNull(state.filterDraft)
+        assertEquals(FilterTreeValidationState.Valid, state.filterValidation)
+    }
+
+    @Test
+    fun refreshSchema_whenColumnsChange_revalidatesDraftInPlace() {
+        var currentTables = listOf(table)
+        Prism.reset()
+        Prism.initialize(
+            dataSource = TestPrismFixtures.createFakeAnalyticsDataSource(),
+            configStore = TestPrismFixtures.createFakeChartConfigStore(),
+            schemaProvider = object : dev.seenu.prism.core.contracts.SchemaProvider {
+                override suspend fun discoverSchema() = PrismResult.Success(currentTables)
+            }
+        )
+
+        val viewModel = ChartCreatorViewModel()
+        viewModel.selectTable(table)
+        viewModel.onFilterAction(FilterDraftAction.AddRule(FilterDraftPath.ROOT))
+        viewModel.onFilterAction(
+            FilterDraftAction.UpdateRule(
+                "root/0",
+                Filter("amount", FilterOperator.GREATER_THAN, "100")
+            )
+        )
+
+        currentTables = listOf(
+            table.copy(
+                columns = listOf(
+                    ColumnSchema("category", "Category", PrismColumnType.TEXT),
+                    ColumnSchema("region", "Region", PrismColumnType.TEXT)
+                )
+            )
+        )
+        viewModel.refreshSchema()
+
+        val state = viewModel.uiState.value
+        assertEquals("transactions", state.selectedTable?.tableName)
+        assertEquals(2, state.selectedTable?.columns?.size)
+        val validation = state.filterValidation as FilterTreeValidationState.Invalid
+        assertEquals(listOf(FilterTreeValidationError.StaleColumn("root/0", "amount")), validation.errors)
+    }
+
+    @Test
     fun reset_restoresDefaults_andKeepsAvailableTables() {
         Prism.reset()
         Prism.initialize(
