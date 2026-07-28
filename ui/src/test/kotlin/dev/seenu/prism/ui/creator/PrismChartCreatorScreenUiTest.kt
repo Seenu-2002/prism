@@ -1,14 +1,19 @@
 package dev.seenu.prism.ui.creator
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import dev.seenu.prism.core.Prism
 import dev.seenu.prism.core.annotations.PrismColumnType
 import dev.seenu.prism.core.model.ColumnSchema
 import dev.seenu.prism.core.model.TableSchema
+import dev.seenu.prism.core.query.Filter
+import dev.seenu.prism.core.query.FilterOperator
 import dev.seenu.prism.ui.TestPrismFixtures
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -90,8 +95,59 @@ class PrismChartCreatorScreenUiTest {
         rule.onNodeWithText("Selected table: Transactions").assertExists()
         rule.onNodeWithText("Selected X-axis: Category").assertExists()
         rule.onNodeWithText("Selected Y-axis: Amount").assertExists()
-        rule.onNodeWithText("Current filters: None").assertExists()
         rule.onNodeWithText("Add filters").assertExists()
+    }
+
+    @Test
+    fun creatorScreen_showsFilterSummaryCard_andEditAction_whenDraftExists() {
+        val viewModel = ChartCreatorViewModel()
+        viewModel.selectTable(table)
+        viewModel.onFilterAction(dev.seenu.prism.ui.creator.filter.FilterDraftAction.AddRule("root"))
+        viewModel.onFilterAction(
+            dev.seenu.prism.ui.creator.filter.FilterDraftAction.UpdateRule(
+                "root/0",
+                Filter("category", FilterOperator.EQUALS, "Food")
+            )
+        )
+
+        rule.setContent {
+            MaterialTheme {
+                PrismChartCreatorScreen(
+                    onSave = {},
+                    onCancel = {},
+                    onEditFilters = {},
+                    viewModel = viewModel
+                )
+            }
+        }
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Category = Food").assertExists()
+        rule.onNodeWithText("Edit filters").assertExists()
+        rule.onNodeWithText("Edit filters").assertIsEnabled()
+    }
+
+    @Test
+    fun creatorScreen_showsValidationWarning_withSummary_whenDraftIsInvalid() {
+        val viewModel = ChartCreatorViewModel()
+        viewModel.selectTable(table)
+        viewModel.onFilterAction(dev.seenu.prism.ui.creator.filter.FilterDraftAction.AddRule("root"))
+
+        rule.setContent {
+            MaterialTheme {
+                PrismChartCreatorScreen(
+                    onSave = {},
+                    onCancel = {},
+                    onEditFilters = {},
+                    viewModel = viewModel
+                )
+            }
+        }
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Column no longer exists").assertExists()
+        rule.onNodeWithText("Choose a column").assertExists()
+        rule.onNodeWithText("Edit filters").assertExists()
     }
 
     @Test
@@ -111,5 +167,7 @@ class PrismChartCreatorScreenUiTest {
         rule.waitForIdle()
 
         rule.onNodeWithText("Select a table first to configure filters.").assertExists()
+        rule.onAllNodesWithText("Add filters", useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText("Edit filters", useUnmergedTree = true).assertCountEquals(0)
     }
 }

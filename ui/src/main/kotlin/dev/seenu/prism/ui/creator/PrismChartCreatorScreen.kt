@@ -52,6 +52,7 @@ import dev.seenu.prism.ui.charts.pie.PrismPieChart
 import dev.seenu.prism.ui.charts.table.PrismTableChart
 import dev.seenu.prism.ui.common.SelectableCardSurface
 import dev.seenu.prism.ui.creator.filter.FilterTreeValidationState
+import dev.seenu.prism.ui.creator.filter.FilterSummaryRenderer
 import dev.seenu.prism.ui.formatting.ChartDisplayValueFormatterProvider
 import dev.seenu.prism.ui.formatting.UiDisplayValueResolver
 import dev.seenu.prism.ui.table.previewTableRecordQuery
@@ -256,30 +257,27 @@ fun PrismChartCreatorScreen(
                 subtitle = "Refine the records before previewing the chart."
             ) {
                 val selectedTable = uiState.selectedTable
+                val filterDraft = uiState.filterDraft
                 if (selectedTable == null) {
                     Text(
                         text = "Select a table first to configure filters.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                } else {
-                    Text(
-                        text = "Current filters: ${summarizeFilterDraft(uiState.filterDraft)}",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    if (uiState.filterValidation != FilterTreeValidationState.Valid) {
-                        Text(
-                            text = "Fix filter validation issues in the editor before previewing or saving.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
+                } else if (filterDraft == null) {
                     OutlinedButton(
                         onClick = onEditFilters,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (uiState.filterDraft == null) "Add filters" else "Edit filters")
+                        Text("Add filters")
                     }
+                } else {
+                    FilterSummaryRenderer(
+                        draft = filterDraft,
+                        columns = selectedTable.columns,
+                        validation = uiState.filterValidation,
+                        onEditFilters = onEditFilters
+                    )
                 }
             }
 
@@ -427,25 +425,6 @@ fun PrismChartCreatorScreen(
                 }
             }
         }
-    }
-}
-
-private fun summarizeFilterDraft(draft: dev.seenu.prism.core.query.FilterExpression?): String {
-    return when (draft) {
-        null -> "None"
-        is dev.seenu.prism.core.query.Filter -> "1 condition"
-        is dev.seenu.prism.core.query.FilterGroup -> {
-            val ruleCount = countFilterRules(draft)
-            if (ruleCount == 1) "1 condition" else "$ruleCount conditions"
-        }
-    }
-}
-
-private fun countFilterRules(expression: dev.seenu.prism.core.query.FilterExpression): Int {
-    return when (expression) {
-        is dev.seenu.prism.core.query.Filter -> 1
-        is dev.seenu.prism.core.query.FilterGroup ->
-            expression.children.sumOf { child -> countFilterRules(child) }
     }
 }
 
